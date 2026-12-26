@@ -24,10 +24,11 @@ data class MeasurementChart(
     companion object {
         const val MAX_SAMPLES = 100
 
-        fun from(history: List<Ut61dReading>): MeasurementChart? {
+        fun from(history: List<Ut61dReading>, maxSamples: Int = MAX_SAMPLES): MeasurementChart? {
+            require(maxSamples > 0)
             // ViewModel stores most recent first and resets on mode/unit changes.
             val latest = history.firstOrNull() ?: return null
-            val samples = history.take(MAX_SAMPLES).takeWhile {
+            val samples = history.take(maxSamples).takeWhile {
                 it.unit == latest.unit && it.measurementMode == latest.measurementMode &&
                     it.isAc == latest.isAc && it.isDc == latest.isDc
             }.sortedBy { it.timestamp }

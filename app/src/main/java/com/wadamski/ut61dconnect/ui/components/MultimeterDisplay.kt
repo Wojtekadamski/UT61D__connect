@@ -25,12 +25,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wadamski.ut61dconnect.model.Ut61dReading
+import com.wadamski.ut61dconnect.model.ContinuityStatus
+import com.wadamski.ut61dconnect.model.continuityStatus
 
 @Composable
 fun MultimeterDisplay(
     reading: Ut61dReading?,
     isConnected: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    measurementPaused: Boolean = false
 ) {
     val displayBgColor = Color(0xFF0F1A15)
     val lcdAmberColor = Color(0xFFFFB300)
@@ -122,6 +125,23 @@ fun MultimeterDisplay(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val continuity = reading?.continuityStatus()
+            if (isConnected && continuity != null) {
+                val (indicatorColor, label) = when {
+                    measurementPaused -> Color(0xFFFFB300) to "CIĄGŁOŚĆ • PAUZA"
+                    reading?.isHold == true -> Color(0xFFFFB300) to "CIĄGŁOŚĆ • HOLD"
+                    continuity == ContinuityStatus.CLOSED -> Color(0xFF00E676) to "CIĄGŁOŚĆ • OK"
+                    continuity == ContinuityStatus.OPEN -> Color(0xFFB0BEC5) to "CIĄGŁOŚĆ • PRZERWA"
+                    else -> Color(0xFFFFB300) to "CIĄGŁOŚĆ • NIEPEWNA"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(14.dp).height(14.dp).clip(RoundedCornerShape(50)).background(indicatorColor))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, color = indicatorColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
             // Connection Indicator Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -131,6 +151,7 @@ fun MultimeterDisplay(
                 Text(
                     text = when {
                         !isConnected -> "ROZŁĄCZONY"
+                        measurementPaused -> "POMIARY WSTRZYMANE"
                         reading == null -> "USB OTWARTE • BRAK DANYCH"
                         else -> "UNI-T UT61D+ • ODBIÓR"
                     },

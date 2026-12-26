@@ -9,6 +9,8 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,8 +67,12 @@ import androidx.core.content.ContextCompat
 import com.wadamski.ut61dconnect.usb.UsbSerialManager
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.Ut61dReading
+import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.ui.components.MultimeterDisplay
 import com.wadamski.ut61dconnect.ui.components.MeasurementChartView
+import com.wadamski.ut61dconnect.ui.components.CaptureToolbar
+import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
+import com.wadamski.ut61dconnect.ui.components.SavedMeasurementDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +90,37 @@ fun Ut61dScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var frozenChart by remember { mutableStateOf<List<Ut61dReading>?>(null) }
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
+    var resetConfirmation by remember { mutableStateOf(false) }
+    var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPngSegment by rememberSaveable { mutableIntStateOf(0) }
+
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val id = pendingCsvId
+        pendingCsvId = null
+        if (uri != null && id != null) viewModel.exportCsv(id, uri)
+    }
+    val pngLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val id = pendingPngId
+        pendingPngId = null
+        if (uri != null && id != null) viewModel.exportPng(id, pendingPngSegment, uri)
+    }
+    val exportCsv: (SavedMeasurementSummary) -> Unit = { record ->
+        pendingCsvId = record.id
+        csvLauncher.launch("UT61D_${record.kind.name.lowercase()}_${record.savedAt}.csv")
+    }
+    val exportPng: (SavedMeasurementSummary, Int) -> Unit = { record, segment ->
+        pendingPngId = record.id
+        pendingPngSegment = segment
+        pngLauncher.launch("UT61D_${record.savedAt}_${segment + 1}.png")
+    }
+    LaunchedEffect(uiState.notice) {
+        uiState.notice?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.consumeNotice()
+        }
+    }
+
     val chartReadings = frozenChart ?: uiState.readingHistory
     val toggleChartPause: () -> Unit = {
         frozenChart = if (frozenChart == null) uiState.readingHistory.toList() else null
@@ -141,7 +180,11 @@ fun Ut61dScreen(
                     Column {
                         Text("UNI-T UT61D+ Connect", fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (uiState.isConnected) "Status: Połączono" else "Status: Rozłączono",
+                            text = when {
+                                uiState.measurementPaused -> "Status: Pauza pomiarów"
+                                uiState.isConnected -> "Status: Połączono"
+                                else -> "Status: Rozłączono"
+                            },
                             fontSize = 12.sp,
                             color = if (uiState.isConnected) Color(0xFF00E676) else Color.LightGray
                         )
@@ -162,6 +205,7 @@ fun Ut61dScreen(
                 .padding(innerPadding)
                 .padding(12.dp)
         ) {
+            if (selectedTab != 3) {
             DeviceSelectionSection(
                 deviceList = uiState.deviceList,
                 selectedDeviceName = uiState.selectedDeviceName,
@@ -195,7 +239,10 @@ fun Ut61dScreen(
                     }
                 },
                 onDisconnectClick = { viewModel.disconnect() },
-                onClearStatsClick = { frozenChart = null; viewModel.clearStats() }
+                onClearStatsClick = {
+                    if (uiState.captureCount > 0) resetConfirmation = true
+                    else { frozenChart = null; viewModel.clearStats() }
+                }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -203,10 +250,21 @@ fun Ut61dScreen(
             MultimeterDisplay(
                 reading = uiState.latestReading,
                 isConnected = uiState.isConnected,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                measurementPaused = uiState.measurementPaused
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            CaptureToolbar(
+                isConnected = uiState.isConnected,
+                paused = uiState.measurementPaused,
+                captureCount = uiState.captureCount,
+                saving = uiState.saving,
+                onTogglePause = viewModel::toggleMeasurementPause,
+                onSnapshot = viewModel::saveSnapshot,
+                onSaveSeries = viewModel::saveSeries
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             StatisticsCard(
                 min = uiState.minReading,
@@ -218,6 +276,7 @@ fun Ut61dScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            }
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == 0,
@@ -232,7 +291,12 @@ fun Ut61dScreen(
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    text = { Text("USB RAW (${uiState.rawHexLogs.size})") }
+                    text = { Text("USB RAW") }
+                )
+                Tab(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    text = { Text("Zapisane (${uiState.savedRecords.size})") }
                 )
             }
 
@@ -244,7 +308,7 @@ fun Ut61dScreen(
                     readings = chartReadings,
                     paused = frozenChart != null,
                     isConnected = uiState.isConnected,
-                    hasLiveReading = uiState.latestReading != null,
+                    hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
                     expanded = false,
                     onTogglePause = toggleChartPause,
                     onToggleExpand = { chartExpanded = true },
@@ -255,8 +319,32 @@ fun Ut61dScreen(
                     rawHex = uiState.rawHexLogs,
                     onClearLogs = { viewModel.clearLogs() }
                 )
+                3 -> SavedMeasurementsView(
+                    records = uiState.savedRecords,
+                    onOpen = viewModel::openRecord,
+                    onExport = exportCsv,
+                    onDelete = viewModel::deleteRecord
+                )
             }
         }
+    }
+
+    if (resetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { resetConfirmation = false },
+            title = { Text("Rozpocząć nową serię?") },
+            text = { Text("Reset wyczyści bufor bieżących ${uiState.captureCount} pomiarów. Zapisy w archiwum pozostaną. Jeśli chcesz zachować pomiary, najpierw użyj Zapisz serię.") },
+            confirmButton = { TextButton(onClick = {
+                resetConfirmation = false
+                frozenChart = null
+                viewModel.clearStats()
+            }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { resetConfirmation = false }) { Text("Anuluj") } }
+        )
+    }
+
+    uiState.openedRecord?.let { record ->
+        SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng)
     }
 
     if (chartExpanded) {
@@ -268,7 +356,7 @@ fun Ut61dScreen(
                 readings = chartReadings,
                 paused = frozenChart != null,
                 isConnected = uiState.isConnected,
-                hasLiveReading = uiState.latestReading != null,
+                hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
                 expanded = true,
                 onTogglePause = toggleChartPause,
                 onToggleExpand = { chartExpanded = false },

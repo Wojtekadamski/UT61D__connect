@@ -43,6 +43,12 @@ class UsbSerialManager(context: Context) {
     private val connectionMutex = Mutex()
     private var sessionJob: Job? = null
     private var generation = 0L
+    @Volatile private var measurementsPaused = false
+
+    fun setMeasurementsPaused(paused: Boolean) {
+        measurementsPaused = paused
+        log(if (paused) "Pauza pomiarów: odpytywanie wstrzymane." else "Pomiary wznowione.")
+    }
 
     private val _connectedDevice = MutableStateFlow<UsbDevice?>(null)
     val connectedDevice = _connectedDevice.asStateFlow()
@@ -72,6 +78,7 @@ class UsbSerialManager(context: Context) {
     fun connect(device: UsbDevice, baudRate: Int = 9600) {
         sessionJob?.cancel()
         val token = ++generation
+        measurementsPaused = false
         _isConnected.value = false
         _connectedDevice.value = null
         sessionJob = scope.launch {
@@ -156,10 +163,19 @@ class UsbSerialManager(context: Context) {
         var nextPoll = 0L
         var lastValid = SystemClock.elapsedRealtime()
         var lastWarning = lastValid
+        var wasPaused = false
         while (scope.isActive && isCurrent(token)) {
             if (usbManager.deviceList[device.deviceName] == null) throw IOException("Kabel odłączony.")
             val now = SystemClock.elapsedRealtime()
-            if (now >= nextPoll) {
+            val pausedNow = measurementsPaused
+            if (pausedNow != wasPaused) {
+                parser.reset()
+                lastValid = now
+                lastWarning = now
+                nextPoll = now
+                wasPaused = pausedNow
+            }
+            if (!pausedNow && now >= nextPoll) {
                 if (send(command)) {
                     _rawHexFlow.emit("UART TX: ${command.hex()}")
                 } else {
@@ -172,7 +188,7 @@ class UsbSerialManager(context: Context) {
             if (payload != null && payload.isNotEmpty()) {
                 _rawHexFlow.emit("UART RX [${payload.size} B]: ${payload.hex()}")
                 for (reading in parser.feedBytes(payload)) {
-                    if (!isCurrent(token)) break
+                    if (!isCurrent(token) || measurementsPaused || pausedNow) break
                     lastValid = SystemClock.elapsedRealtime()
                     _readingsFlow.emit(reading)
                     log("Pomiar: ${reading.formattedValue} ${reading.unit}")
@@ -182,7 +198,7 @@ class UsbSerialManager(context: Context) {
             // immediately. Avoid spinning at full CPU in that case.
             if (payload == null || payload.isEmpty()) delay(20)
             val after = SystemClock.elapsedRealtime()
-            if (after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
+            if (!measurementsPaused && after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
                 log("USB otwarte, brak poprawnych ramek pomiarowych. Sprawdź symbol USB i kabel optyczny miernika.")
                 lastWarning = after
             }
@@ -211,6 +227,7 @@ class UsbSerialManager(context: Context) {
     @Synchronized
     fun disconnect() {
         ++generation
+        measurementsPaused = false
         sessionJob?.cancel()
         sessionJob = null
         _connectedDevice.value = null

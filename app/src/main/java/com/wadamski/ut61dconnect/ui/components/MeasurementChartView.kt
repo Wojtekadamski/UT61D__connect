@@ -42,9 +42,11 @@ fun MeasurementChartView(
     expanded: Boolean,
     onTogglePause: () -> Unit,
     onToggleExpand: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    archived: Boolean = false,
+    maxSamples: Int = MeasurementChart.MAX_SAMPLES
 ) {
-    val chart = remember(readings) { MeasurementChart.from(readings) }
+    val chart = remember(readings, maxSamples) { MeasurementChart.from(readings, maxSamples) }
     val last = readings.firstOrNull()
     val colorScheme = MaterialTheme.colorScheme
     Surface(
@@ -64,6 +66,7 @@ fun MeasurementChartView(
             ) {
                 Text(
                     when {
+                        archived -> "ZAPISANY WYKRES"
                         paused -> "PAUZA"
                         isConnected && hasLiveReading -> "NA ŻYWO"
                         isConnected -> "BRAK NOWYCH DANYCH"
@@ -80,7 +83,7 @@ fun MeasurementChartView(
                     color = colorScheme.onSurfaceVariant
                 )
             }
-            Row(
+            if (!archived) Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -89,7 +92,7 @@ fun MeasurementChartView(
                     onClick = onTogglePause,
                     enabled = paused || readings.isNotEmpty()
                 ) {
-                    Text(if (paused) "Wznów" else "Wstrzymaj")
+                    Text(if (paused) "Wznów widok" else "Wstrzymaj widok")
                 }
                 Button(onClick = onToggleExpand) {
                     Text(if (expanded) "Zamknij" else "Pełny ekran")
@@ -115,7 +118,7 @@ fun MeasurementChartView(
                 }
                 ChartCanvas(chart, Modifier.fillMaxWidth().weight(1f))
                 Text(
-                    "Czas (HH:mm:ss) • ostatnie maks. ${MeasurementChart.MAX_SAMPLES} ramek",
+                    if (archived) "Czas (HH:mm:ss) • zapisane ramki" else "Czas (HH:mm:ss) • ostatnie maks. $maxSamples ramek",
                     color = colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )

@@ -53,6 +53,29 @@ jednak transport HID CP2110 i starszy HID CH9325 nie są tu zaimplementowane.
   OL oraz dłuższe przerwy w danych pozostawiają przerwę w linii.
 - **Reset** czyści historię i wykres.
 
+## Pauza i archiwum
+
+- **Pauza / Wznów** zatrzymuje lub uruchamia odpytywanie miernika, bez
+  zamykania połączenia USB. W czasie pauzy nowe odebrane ramki nie są
+  dodawane do historii ani bufora zapisu. Pauza widoku wykresu jest osobna.
+- **Snapshot** zapisuje ostatni odczyt z czasem i jednostką. **Zapisz serię**
+  zapisuje bieżący bufor (maks. 20 000 ramek; limit jest widoczny w aplikacji).
+  Zapisywanie nie kasuje bufora. Reset wymaga potwierdzenia, jeśli są w nim dane.
+- Zakładka **Zapisane** otwiera archiwum zachowane w prywatnej pamięci aplikacji
+  po ponownym uruchomieniu. Otwórz snapshot lub wykres; serie z różnymi
+  jednostkami/trybami mają osobne segmenty i można je przełączać.
+- **CSV** eksportuje wszystkie zapisane pomiary z czasem UTC, wartością,
+  jednostką i flagami. Wybierz lokalizację w systemowym oknie Androida.
+  W widoku zapisanej serii przycisk **Zapisz PNG** eksportuje wykres
+  aktualnie wybranego segmentu. Eksport jest również kopią, niezależną od aplikacji.
+- Bieżące niezapisane dane pozostają w pamięci sesji. Zapisz serię przed
+  zamknięciem aplikacji; odinstalowanie usuwa prywatne archiwum.
+- W trybie ciągłości zielona kontrolka oznacza rezystancję <50 Ω, szara
+  oznacza OL lub ≥70 Ω, pomarańczowa oznacza wynik niejednoznaczny 50–70 Ω,
+  HOLD lub pauzę. Jest to wskazanie pomocnicze na podstawie odebranej
+  wartości, nie dowód braku napięcia. Ciągłość sprawdzaj wyłącznie w
+  odłączonym od zasilania obwodzie.
+
 ## Protokół i testy
 
 - CH9329: 64-bajtowy raport na magistrali USB, pierwszy bajt to liczba bajtów UART.
