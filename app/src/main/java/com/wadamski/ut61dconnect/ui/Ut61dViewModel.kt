@@ -21,6 +21,9 @@ import com.wadamski.ut61dconnect.model.RecorderConfig
 import com.wadamski.ut61dconnect.model.RecorderPhase
 import com.wadamski.ut61dconnect.model.RecorderStatus
 import com.wadamski.ut61dconnect.model.TimedRecording
+import com.wadamski.ut61dconnect.model.SeriesExtrema
+import com.wadamski.ut61dconnect.model.compatibleWith
+import com.wadamski.ut61dconnect.model.valueIn
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.RecordKind
 import com.wadamski.ut61dconnect.model.SavedMeasurement
@@ -78,6 +81,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private var recording: TimedRecording? = null
     private var pendingRecording: List<Ut61dReading>? = null
     private var tone: ToneGenerator? = null
+    private var extrema: SeriesExtrema? = null
 
     private val _uiState = MutableStateFlow(Ut61dUiState())
     val uiState: StateFlow<Ut61dUiState> = _uiState.asStateFlow()
@@ -184,6 +188,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStats(resetCapture: Boolean = true) {
         if (resetCapture) capture.clear()
+        extrema = null
         _uiState.update {
             it.copy(
                 captureCount = capture.size,
@@ -205,26 +210,18 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         if (capture.size < MeasurementStore.MAX_CAPTURE) capture.add(reading)
         evaluateAlarm(reading)
         captureTimedReading(reading)
+        val newExtrema = (extrema ?: SeriesExtrema(MeasurementKey.from(reading))).append(reading)
+        extrema = newExtrema
         _uiState.update { state ->
             val previous = state.readingHistory.firstOrNull()
-            val sameMode = previous == null ||
-                (previous.measurementMode == reading.measurementMode && previous.unit == reading.unit &&
-                    previous.isAc == reading.isAc && previous.isDc == reading.isDc)
+            val sameMode = previous == null || previous.compatibleWith(reading)
             val history = if (sameMode) state.readingHistory else emptyList()
             val newHistory = (listOf(reading) + history).take(100)
             val newTotal = state.totalPackets + 1
 
-            var newMin = if (sameMode) state.minReading else null
-            var newMax = if (sameMode) state.maxReading else null
-
-            val numVal = reading.value
-            if (numVal != null) {
-                newMin = if (newMin == null) numVal else minOf(newMin, numVal)
-                newMax = if (newMax == null) numVal else maxOf(newMax, numVal)
-
-            }
-            // Average is over the bounded 100-reading history.
-            val newAvg = newHistory.mapNotNull { it.value }.takeIf { it.isNotEmpty() }?.average()
+            val newMin = newExtrema.minIn(reading.unit)
+            val newMax = newExtrema.maxIn(reading.unit)
+            val newAvg = newHistory.mapNotNull { it.valueIn(reading.unit) }.takeIf { it.isNotEmpty() }?.average()
 
             state.copy(
                 latestReading = reading,
@@ -253,7 +250,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val reading = state.latestReading
         if (!state.isConnected || state.measurementPaused || reading == null ||
             reading.isHold || reading.value?.isFinite() != true ||
-            MeasurementKey.from(reading) != rule.key ||
+            !rule.key.compatibleWith(MeasurementKey.from(reading)) ||
             System.currentTimeMillis() - reading.timestamp > 5000
         ) {
             _uiState.update { it.copy(notice = "Do uzbrojenia alarmu potrzebny jest aktualny odczyt w wybranym trybie.") }

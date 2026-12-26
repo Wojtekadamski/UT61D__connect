@@ -33,7 +33,7 @@ data class SavedMeasurement(val summary: SavedMeasurementSummary, val readings: 
 }
 
 fun Ut61dReading.compatibleWith(other: Ut61dReading) =
-    unit == other.unit && measurementMode == other.measurementMode && isAc == other.isAc && isDc == other.isDc
+    MeasurementKey.from(this).compatibleWith(MeasurementKey.from(other))
 
 /** UT61+ manual: <50 Ω good, >=70 Ω open; intermediate zone is uncertain. */
 enum class ContinuityStatus { CLOSED, OPEN, UNCERTAIN }

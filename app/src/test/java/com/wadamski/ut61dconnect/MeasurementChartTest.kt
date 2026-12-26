@@ -45,9 +45,9 @@ class MeasurementChartTest {
         assertNull(MeasurementChart.from(listOf(sample(1000, Double.NaN))))
     }
 
-    @Test fun neverMixModesOrUnits() {
+    @Test fun neverMixDifferentMeasurementFunctions() {
         val chart = MeasurementChart.from(listOf(sample(4000, 3.0, "mV", 3),
-            sample(3000, 2.0, "mV", 3), sample(2000, 0.002, "V", 2),
+            sample(3000, 2.0, "mV", 3), sample(2000, 0.002, "V", 8),
             sample(1000, 1.0, "mV", 3)))!!
         assertEquals("mV", chart.unit)
         assertEquals(2, chart.samples.size)

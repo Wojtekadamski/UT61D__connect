@@ -6,6 +6,8 @@ Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61
 
 **Technologie:** Kotlin · Jetpack Compose · Material 3 · Android USB Host API · Coroutines · StateFlow
 
+Plan kolejnych wydań i lista TODO: **[Roadmapa](ROADMAP.md)**.
+
 ## Funkcje
 
 | Funkcja | Opis |
@@ -16,6 +18,7 @@ Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61
 | Alarmy progowe | Opcjonalny dolny/górny próg, informacja wizualna, dźwięk i wibracja przy przekroczeniu. |
 | Rejestrator automatyczny | Rejestracja na czas 10 s–4 h, interwał 1–60 s, automatyczny zapis do archiwum. |
 | Statystyki | MIN i MAX bieżącej jednorodnej serii, średnia ostatnich 100 ramek i licznik odebranych pomiarów. |
+| Inteligentne jednostki | Kompatybilne zakresy (np. Ω/kΩ/MΩ, V/mV, Hz/kHz) są przeliczane dla wykresu, statystyk i alarmów bez utraty historii. |
 | Pauza pomiarów | Wstrzymanie odpytywania miernika i rejestracji bez odłączania USB. |
 | Snapshot | Zapis pojedynczego odczytu z datą, godziną, jednostką i flagami. |
 | Zapis serii | Bufor do 20 000 ramek; trwałe archiwum i ponowne otwieranie zapisanych przebiegów. |
@@ -122,13 +125,13 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 - Zakładka **Historia** pokazuje ostatnie 100 odczytów i aktualne statystyki.
 - **Wykres** wyświetla ostatnie 100 ramek; przyciski **Pełny ekran** i **Wstrzymaj widok** ułatwiają analizę.
 - Na mniejszych ekranach zakładki znajdują się nad treścią. **Pomiary** zawierają przewijane kontrolki i historię, a **Wykres** korzysta z całej dostępnej powierzchni. Przy małej wysokości można przewinąć wykres zamiast zmniejszać obszar rysowania.
-- Oś X przedstawia czas, oś Y wartość w jednostce miernika. Zmiana trybu lub jednostki rozpoczyna nową jednorodną serię dla statystyk i wykresu na żywo.
+- Oś X przedstawia czas, oś Y wartość w jednostce miernika. Zmiana kompatybilnego zakresu nie resetuje statystyk ani wykresu: wartości są przeliczane do jednostki najnowszego odczytu. Zmiana rzeczywistej funkcji, AC/DC lub REL rozpoczyna nową jednorodną serię.
 - OL oraz dłuższe przerwy w danych pozostawiają przerwę w linii.
 - **Pauza / Wznów** zatrzymuje lub wznawia rzeczywiste odpytywanie miernika. Pauza widoku wykresu nie przerywa rejestracji.
 
 ### Alarmy i automatyczny rejestrator
 
-- **Alarm progowy**: po połączeniu miernika wybierz dolny lub górny próg (albo oba), w bieżącej jednostce i trybie AC/DC. Możesz włączyć dźwięk i wibrację. Przycisk **Test dźwięku i wibracji** pozwala je sprawdzić bez przekraczania progu; dźwięk korzysta z osobnej systemowej głośności alarmów (nie powiadomień). Przekroczenie jest oznaczane kolorem i sygnalizowane raz przy wejściu w daną strefę; powrót do zakresu umożliwia kolejny alarm. Zmiana jednostki/trybu, brak świeżego odczytu i HOLD wstrzymują ocenę. Jest to alarm pomocniczy, nie zabezpieczenie elektryczne.
+- **Alarm progowy**: po połączeniu miernika wybierz dolny lub górny próg (albo oba), w bieżącej jednostce i trybie AC/DC. Możesz włączyć dźwięk i wibrację. Przycisk **Test dźwięku i wibracji** pozwala je sprawdzić bez przekraczania progu; dźwięk korzysta z osobnej systemowej głośności alarmów (nie powiadomień). Przekroczenie jest oznaczane kolorem i sygnalizowane raz przy wejściu w daną strefę; powrót do zakresu umożliwia kolejny alarm. Kompatybilne jednostki są przeliczane na jednostkę konfiguracji progu. Zmiana rzeczywistej funkcji, brak świeżego odczytu i HOLD wstrzymują ocenę. Jest to alarm pomocniczy, nie zabezpieczenie elektryczne.
 - **Rejestrator**: wybierz czas sesji od 10 s do 4 h oraz odstęp między zapisywanymi próbkami 1–60 s. Program zapisuje wyłącznie odebrane ramki, nie tworzy brakujących próbek. Po upływie czasu, ręcznym zakończeniu lub rozłączeniu USB zapis trafia automatycznie do **Zapisane** jako „Rejestracja automatyczna” (CSV/PNG jak zwykła seria).
 - Rejestrator jest niezależny od bufora ręcznego. Pauza pomiarów zatrzymuje odbiór próbek, lecz zaplanowany czas sesji nadal płynie. Ekran pozostaje włączony podczas aktywnej sesji. Pozostaw aplikację otwartą: nie jest to usługa działająca w tle, a dane niedokończonej sesji są w pamięci. Przy błędzie zapisu użyj **Ponów zapis**, zanim zamkniesz aplikację.
 
@@ -137,7 +140,7 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 - **Snapshot** zapisuje pojedynczy ostatni odczyt.
 - **Zapisz serię** zapamiętuje cały bieżący bufor do 20 000 pomiarów. Zapis nie kasuje bufora.
 - **Zapisane** pozwala otwierać lub usuwać zapisane rekordy i przeglądać ich wykresy. Dane pozostają w prywatnej pamięci aplikacji po jej ponownym uruchomieniu.
-- Serie zawierające różne jednostki i tryby są rozdzielane na segmenty przy przeglądaniu wykresu; eksport CSV zawiera wszystkie zapisane pomiary.
+- Serie zawierające kompatybilne zakresy mogą być wyświetlane razem po przeliczeniu jednostek. Różne funkcje, AC/DC i REL tworzą oddzielne segmenty. CSV zachowuje wszystkie oryginalne odczyty i jednostki.
 - **CSV** zapisuje plik UTF-8 z czasem UTC, znacznikiem czasu w milisekundach, wartością, jednostką, trybem, flagami i surową ramką HEX.
 - **Zapisz PNG** w widoku archiwalnego wykresu eksportuje obraz wybranego segmentu. Lokalizację obu plików wybiera się w systemowym oknie Androida.
 - **Reset** rozpoczyna nowy bufor i wymaga potwierdzenia, jeśli zawiera niezapisane pomiary. Nie usuwa archiwum.

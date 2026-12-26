@@ -312,7 +312,7 @@ fun Ut61dScreen(
                     max = uiState.maxReading,
                     avg = uiState.avgReading,
                     packets = uiState.totalPackets,
-                    unit = uiState.latestReading?.unit ?: ""
+                    unit = uiState.readingHistory.firstOrNull()?.unit ?: uiState.latestReading?.unit ?: ""
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -587,9 +587,9 @@ private fun StatisticsCard(
                 .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceAround
         ) {
-            StatItem(label = "MIN", value = min?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
-            StatItem(label = "MAX", value = max?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
-            StatItem(label = "ŚR. (100)", value = avg?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
+            StatItem(label = "MIN", value = min?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---")
+            StatItem(label = "MAX", value = max?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---")
+            StatItem(label = "ŚR. (100)", value = avg?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---")
             StatItem(label = "RAMKI", value = packets.toString())
         }
     }

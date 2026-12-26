@@ -69,7 +69,8 @@ fun AlarmSetupDialog(
     onDismiss: () -> Unit
 ) {
     val liveKey = reading?.takeIf { it.value?.isFinite() == true && !it.isHold }?.let { MeasurementKey.from(it) }
-    val key = remember { liveKey ?: rule?.key }
+    // Keep an existing rule's threshold unit when the meter merely autoranges.
+    val key = remember { rule?.key?.takeIf { old -> liveKey == null || old.compatibleWith(liveKey) } ?: liveKey }
     var lower by remember { mutableStateOf(rule?.takeIf { it.key == key }?.lower?.toString().orEmpty()) }
     var upper by remember { mutableStateOf(rule?.takeIf { it.key == key }?.upper?.toString().orEmpty()) }
     var sound by remember { mutableStateOf(rule?.sound ?: true) }
@@ -79,18 +80,21 @@ fun AlarmSetupDialog(
     val candidate = if (key != null && (lower.isBlank() || min != null) && (upper.isBlank() || max != null)) {
         runCatching { AlarmRule(key, min, max, sound, vibration) }.getOrNull()
     } else null
-    val canArm = candidate != null && liveKey == key
+    val canArm = candidate != null && liveKey != null && key?.compatibleWith(liveKey) == true
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Alarm progowy") },
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (key != null) "Tryb i jednostka: " + key.label else "Połącz miernik i poczekaj na odczyt liczbowy.")
+                Text(if (key != null) "Jednostka progów: " + key.label else "Połącz miernik i poczekaj na odczyt liczbowy.")
                 if (rule != null) Text("Stan: " + status.label, fontWeight = FontWeight.Bold,
                     color = if (status.outside) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                if (key != null && liveKey != key) Text("Brak bieżącego odczytu w tym trybie. Po zmianie trybu otwórz ustawienia alarmu ponownie.",
+                if (key != null && (liveKey == null || !key.compatibleWith(liveKey))) Text("Brak bieżącego odczytu tego rodzaju. Przy zmianie funkcji otwórz ustawienia alarmu ponownie.",
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (key != null && liveKey != null && key.compatibleWith(liveKey) && key.unit != liveKey.unit) {
+                    Text("Odczyt w " + liveKey.label + " jest automatycznie przeliczany na " + key.unit + ".", style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(lower, { lower = it }, label = { Text("Dolny próg (opcjonalny)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     isError = lower.isNotBlank() && min?.isFinite() != true)
@@ -98,7 +102,7 @@ fun AlarmSetupDialog(
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     isError = upper.isNotBlank() && max?.isFinite() != true)
                 if (min != null && max != null && min >= max) Text("Dolny próg musi być mniejszy od górnego.", color = MaterialTheme.colorScheme.error)
-                Text("Podaj co najmniej jeden próg w jednostce odczytu. Zmiana trybu lub jednostki wstrzymuje alarm.", style = MaterialTheme.typography.bodySmall)
+                Text("Podaj co najmniej jeden próg w jednostce pokazanej powyżej. Zmiana zakresu jest przeliczana automatycznie; inny rodzaj pomiaru wstrzymuje alarm.", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Dźwięk", Modifier.weight(1f))
                     Switch(sound, { sound = it })

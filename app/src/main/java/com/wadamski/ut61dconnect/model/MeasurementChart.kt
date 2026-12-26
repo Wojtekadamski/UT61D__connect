@@ -26,18 +26,18 @@ data class MeasurementChart(
 
         fun from(history: List<Ut61dReading>, maxSamples: Int = MAX_SAMPLES): MeasurementChart? {
             require(maxSamples > 0)
-            // ViewModel stores most recent first and resets on mode/unit changes.
+            // Most recent first. Normalize compatible ranges to the latest unit,
+            // without modifying the original history or crossing a real function change.
             val latest = history.firstOrNull() ?: return null
             val samples = history.take(maxSamples).takeWhile {
-                it.unit == latest.unit && it.measurementMode == latest.measurementMode &&
-                    it.isAc == latest.isAc && it.isDc == latest.isDc
-            }.sortedBy { it.timestamp }
+                it.compatibleWith(latest)
+            }.map { it.normalizedTo(latest.unit) }.sortedBy { it.timestamp }
             val values = samples.mapNotNull { it.value?.takeIf(Double::isFinite) }
             if (values.isEmpty()) return null
 
             val minimum = values.min()
             val maximum = values.max()
-            val padding = if (minimum == maximum) maxOf(abs(minimum) * 0.05, 0.001)
+            val padding = if (minimum == maximum) (if (minimum == 0.0) 0.001 else maxOf(abs(minimum) * 0.05, 1e-12))
                 else (maximum - minimum) * 0.08
             val first = samples.first().timestamp
             val last = samples.last().timestamp

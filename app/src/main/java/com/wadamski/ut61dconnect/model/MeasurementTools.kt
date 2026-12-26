@@ -1,9 +1,13 @@
 package com.wadamski.ut61dconnect.model
 
-data class MeasurementKey(val mode: Int?, val unit: String, val ac: Boolean, val dc: Boolean) {
-    val label: String get() = listOf(unit, if (ac) "AC" else if (dc) "DC" else "").filter { it.isNotBlank() }.joinToString(" ")
+data class MeasurementKey(val mode: Int?, val unit: String, val ac: Boolean, val dc: Boolean, val relative: Boolean = false) {
+    val label: String get() = listOf(unit, if (ac) "AC" else if (dc) "DC" else "", if (relative) "REL" else "").filter { it.isNotBlank() }.joinToString(" ")
+    fun compatibleWith(other: MeasurementKey): Boolean =
+        ac == other.ac && dc == other.dc && relative == other.relative &&
+            MeasurementUnits.family(mode) == MeasurementUnits.family(other.mode) &&
+            (if (mode == null || other.mode == null) unit == other.unit else MeasurementUnits.compatible(unit, other.unit))
     companion object {
-        fun from(reading: Ut61dReading) = MeasurementKey(reading.measurementMode, reading.unit, reading.isAc, reading.isDc)
+        fun from(reading: Ut61dReading) = MeasurementKey(reading.measurementMode, reading.unit, reading.isAc, reading.isDc, reading.isRel)
     }
 }
 
@@ -22,18 +26,18 @@ data class AlarmRule(
 
     fun evaluate(reading: Ut61dReading?): AlarmStatus {
         if (reading == null || reading.isHold) return AlarmStatus.WAITING
-        if (MeasurementKey.from(reading) != key) return AlarmStatus.MODE_MISMATCH
-        val value = reading.value?.takeIf { it.isFinite() } ?: return AlarmStatus.WAITING
+        if (!key.compatibleWith(MeasurementKey.from(reading))) return AlarmStatus.MODE_MISMATCH
+        val value = reading.valueIn(key.unit) ?: return AlarmStatus.WAITING
         return when {
-            lower != null && value < lower -> AlarmStatus.BELOW
-            upper != null && value > upper -> AlarmStatus.ABOVE
+            lower != null && MeasurementUnits.strictlyBelow(value, lower) -> AlarmStatus.BELOW
+            upper != null && MeasurementUnits.strictlyAbove(value, upper) -> AlarmStatus.ABOVE
             else -> AlarmStatus.NORMAL
         }
     }
 }
 
 enum class AlarmStatus(val label: String, val outside: Boolean = false) {
-    OFF("Wyłączony"), WAITING("Brak aktualnego pomiaru"), MODE_MISMATCH("Inny tryb lub jednostka"),
+    OFF("Wyłączony"), WAITING("Brak aktualnego pomiaru"), MODE_MISMATCH("Inny rodzaj pomiaru"),
     NORMAL("W zakresie"), BELOW("Poniżej progu", true), ABOVE("Powyżej progu", true)
 }
 

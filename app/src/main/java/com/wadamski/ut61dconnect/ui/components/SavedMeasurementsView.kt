@@ -130,7 +130,7 @@ fun SavedMeasurementDialog(
                     if (segments.size > 1) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { selected-- }, enabled = selected > 0) { Text("‹") }
-                            Text("Seria ${selected + 1}/${segments.size} • ${segment.size} ramek • ${segment.firstOrNull()?.unit.orEmpty()}")
+                            Text("Seria ${selected + 1}/${segments.size} • ${segment.size} ramek • ${segment.lastOrNull()?.unit.orEmpty()}")
                             TextButton(onClick = { selected++ }, enabled = selected < segments.lastIndex) { Text("›") }
                         }
                     }
