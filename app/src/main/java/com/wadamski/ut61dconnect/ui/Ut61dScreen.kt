@@ -391,6 +391,7 @@ fun Ut61dScreen(
             status = uiState.alarmStatus,
             onArm = viewModel::armAlarm,
             onDisable = viewModel::disableAlarm,
+            onTest = viewModel::testAlarm,
             onDismiss = { showAlarm = false }
         )
     }

@@ -65,6 +65,7 @@ fun AlarmSetupDialog(
     status: AlarmStatus,
     onArm: (AlarmRule) -> Unit,
     onDisable: () -> Unit,
+    onTest: (Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val liveKey = reading?.takeIf { it.value?.isFinite() == true && !it.isHold }?.let { MeasurementKey.from(it) }
@@ -106,6 +107,10 @@ fun AlarmSetupDialog(
                     Text("Wibracja", Modifier.weight(1f))
                     Switch(vibration, { vibration = it })
                 }
+                OutlinedButton(onClick = { onTest(sound, vibration) }, enabled = sound || vibration,
+                    modifier = Modifier.fillMaxWidth()) { Text("Test dźwięku i wibracji") }
+                Text("Dźwięk używa systemowej głośności alarmów. Jeśli go nie słychać, sprawdź głośność Alarm oraz tryb Nie przeszkadzać.",
+                    style = MaterialTheme.typography.bodySmall)
                 Text("Alarm jest pomocniczy; nie zastępuje zabezpieczeń elektrycznych ani alarmu miernika. Brak lub HOLD odczytu nie oznacza bezpiecznej wartości.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (rule != null) TextButton(onClick = { onDisable(); onDismiss() }) { Text("Wyłącz alarm") }

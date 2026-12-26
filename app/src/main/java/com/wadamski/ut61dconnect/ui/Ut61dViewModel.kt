@@ -275,13 +275,32 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(alarmStatus = next) }
     }
 
+    private fun signalAlarm(rule: AlarmRule) = playAlarmFeedback(rule.sound, rule.vibration)
+
+    fun testAlarm(sound: Boolean, vibration: Boolean) = playAlarmFeedback(sound, vibration)
+
     @Suppress("DEPRECATION")
-    private fun signalAlarm(rule: AlarmRule) {
-        if (rule.sound) runCatching {
-            val generator = tone ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80).also { tone = it }
-            generator.startTone(ToneGenerator.TONE_PROP_BEEP2, 250)
+    private fun playAlarmFeedback(sound: Boolean, vibration: Boolean) {
+        if (sound) {
+            val result = runCatching {
+                val audio = getApplication<Application>().getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0 ||
+                    audio.isStreamMute(AudioManager.STREAM_ALARM)
+                ) {
+                    _uiState.update { it.copy(notice = "Dźwięk alarmów jest wyciszony. Zwiększ głośność alarmów w ustawieniach Androida.") }
+                } else {
+                    // A sustained tone is easier to hear than the short notification beep.
+                    val generator = tone ?: ToneGenerator(AudioManager.STREAM_ALARM, 85).also { tone = it }
+                    check(generator.startTone(ToneGenerator.TONE_DTMF_9, 700)) { "Nie udało się odtworzyć dźwięku." }
+                }
+            }
+            if (result.isFailure) {
+                runCatching { tone?.release() }
+                tone = null
+                _uiState.update { it.copy(notice = "Nie udało się odtworzyć alarmu. Sprawdź głośność alarmów i tryb Nie przeszkadzać.") }
+            }
         }
-        if (rule.vibration) runCatching {
+        if (vibration) runCatching {
             val vibrator = getApplication<Application>().getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             if (vibrator?.hasVibrator() == true) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
