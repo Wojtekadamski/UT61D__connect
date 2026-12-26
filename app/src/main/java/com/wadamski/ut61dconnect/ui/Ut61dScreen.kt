@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
@@ -82,7 +83,8 @@ private const val ACTION_USB_PERMISSION = "com.wadamski.ut61dconnect.USB_PERMISS
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Ut61dScreen(
-    viewModel: Ut61dViewModel
+    viewModel: Ut61dViewModel,
+    onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -178,7 +180,7 @@ fun Ut61dScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("UNI-T UT61D+ Connect", fontWeight = FontWeight.Bold)
+                        Text("UNI-T UT61D+ Connect", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = when {
                                 uiState.measurementPaused -> "Status: Pauza pomiarów"
@@ -191,7 +193,8 @@ fun Ut61dScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = { chartExpanded = true }) { Text("Wykres") }
+                    TextButton(onClick = { chartExpanded = true }) { Text("Wykres", maxLines = 1) }
+                    TextButton(onClick = onOpenSettings) { Text("Ustawienia", maxLines = 1) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer

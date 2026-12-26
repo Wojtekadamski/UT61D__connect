@@ -18,6 +18,8 @@ Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61
 | Eksport | CSV z kompletnymi danymi zapisanej serii oraz PNG wybranego segmentu wykresu. |
 | Ciągłość | Kolorowa kontrolka odpowiadająca odebranej rezystancji w trybie ciągłości. |
 | Diagnostyka | Konsola USB RAW z raportami HID, ramkami UART i wynikami wysyłania. |
+| Samouczek | Ekran powitalny z instrukcją krok po kroku, możliwość ukrycia i ponownego otwarcia. |
+| Ustawienia | Motyw systemowy, jasny lub ciemny; cztery skale czcionki i ustawienie samouczka. |
 
 ## Zgodność sprzętowa
 
@@ -71,6 +73,17 @@ Na Androidzie 11 lub nowszym można używać ADB przez Wi-Fi, pozostawiając por
 5. Pierwszą próbę wykonaj na baterii AA w trybie DC V i porównaj odczyt z LCD miernika.
 
 ## Korzystanie z aplikacji
+
+### Ekran powitalny i ustawienia
+
+Przy uruchomieniu aplikacja wyświetla samouczek: połączenie USB, uruchomienie pomiarów, wykresy i eksport danych. Można go zamknąć przyciskiem **Rozpocznij pomiary**, a opcja **Nie pokazuj przy następnym uruchomieniu** wyłącza automatyczne wyświetlanie.
+
+W prawym górnym rogu znajduje się przycisk **Ustawienia**. Pozwala wybrać:
+- motyw systemowy, jasny lub ciemny,
+- wielkość tekstu 85%, 100%, 115% lub 130% względem rozmiaru systemowego,
+- pokazywanie samouczka przy uruchomieniu lub otwarcie go natychmiast.
+
+Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyślnych ustawień nie usuwa pomiarów.
 
 ### Pomiar i wykres
 
@@ -135,7 +148,7 @@ Na Windows:
 .\gradlew.bat :app:assembleDebug
 ```
 
-**Status:** 38 testów jednostkowych sprawdzono przy użyciu kompilatora Kotlin i JUnit, w tym parser, format HID, fallback zapisu, skalowanie wykresu, trwałość archiwum, CSV i progi ciągłości. Zmienione klasy aplikacji i ekrany Compose skompilowano z bibliotekami projektu. Pełny build APK oraz fizyczne testy wszystkich funkcji pozostają do weryfikacji w Android Studio.
+**Status:** 43 testy jednostkowe sprawdzono przy użyciu kompilatora Kotlin i JUnit, w tym parser, format HID, fallback zapisu, skalowanie wykresu, trwałość archiwum, CSV, progi ciągłości oraz preferencje wyglądu. Zmienione klasy aplikacji i ekrany Compose skompilowano z bibliotekami projektu. Pełny build APK oraz fizyczne testy wszystkich funkcji pozostają do weryfikacji w Android Studio.
 
 ## Rozwiązywanie problemów
 

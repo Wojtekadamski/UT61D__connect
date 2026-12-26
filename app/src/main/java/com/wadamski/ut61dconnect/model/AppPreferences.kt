@@ -1,0 +1,36 @@
+package com.wadamski.ut61dconnect.model
+
+enum class AppThemeMode(val label: String) {
+    SYSTEM("Systemowy"), LIGHT("Jasny"), DARK("Ciemny");
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
+enum class AppFontSize(val label: String, val multiplier: Float) {
+    SMALL("Mała (85%)", 0.85f),
+    NORMAL("Normalna (100%)", 1f),
+    LARGE("Duża (115%)", 1.15f),
+    EXTRA_LARGE("Bardzo duża (130%)", 1.3f);
+
+    fun scale(systemFontScale: Float): Float = systemFontScale * multiplier
+}
+
+data class AppPreferences(
+    val theme: AppThemeMode = AppThemeMode.SYSTEM,
+    val fontSize: AppFontSize = AppFontSize.NORMAL,
+    val showTutorialOnStartup: Boolean = true
+) {
+    companion object {
+        // Unknown/older stored values fall back safely to defaults.
+        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean) =
+            AppPreferences(
+                theme = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM,
+                fontSize = AppFontSize.entries.firstOrNull { it.name == fontName } ?: AppFontSize.NORMAL,
+                showTutorialOnStartup = showTutorial
+            )
+    }
+}
