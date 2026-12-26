@@ -36,12 +36,15 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Rejestracja wyzwalana potwierdzonym alarmem i stop po zaplanowanym czasie
 - [x] Udana kompilacja i wydanie 1.8
 - [ ] Próba zaawansowanych alarmów na urządzeniu
-- [ ] Rozbudowa warunków automatycznego zatrzymania
-- [ ] Profile powtarzalnych pomiarów z przypisanymi jednostkami i progami
+- [x] Opcjonalne zakończenie rejestracji wyzwalanej alarmem po powrocie do zakresu (z zachowaniem limitu czasu)
+- [x] Profile powtarzalnych pomiarów z przypisanymi jednostkami i progami; wczytanie nie uzbraja alarmu
 - [x] Tryb dużego wyświetlacza (dotknięcie odczytu)
 - [x] Domyślny prosty tryb aplikacji, zaawansowane narzędzia dostępne po włączeniu w ustawieniach; aktywne alarmy/rejestracja pozostają widoczne
-- [ ] Weryfikacja 1.8.1 i test na urządzeniu
-- [ ] Test stabilności odczytu odczytu
+- [x] Weryfikacja CI i wydanie 1.8.1
+- [ ] Próba trybu podstawowego na urządzeniu
+- [x] Automatyczne ukrywanie wyboru USB po połączeniu, rozwijanie w trybie zaawansowanym
+- [x] Test stabilności odczytu: pełne okno 3–60 s, tolerancja, rzeczywiste próbki i przerwy
+- [ ] Weryfikacja CI i wydanie 1.8.2, próba na urządzeniu odczytu
 
 ## 1.9 — Sesje pomiarowe i dokumentacja
 

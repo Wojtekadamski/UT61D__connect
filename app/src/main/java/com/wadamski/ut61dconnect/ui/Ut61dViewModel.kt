@@ -16,6 +16,11 @@ import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.AlarmRule
 import com.wadamski.ut61dconnect.model.AlarmTracker
 import com.wadamski.ut61dconnect.model.AlarmEvent
+import com.wadamski.ut61dconnect.model.MeasurementProfile
+import com.wadamski.ut61dconnect.model.StabilityConfig
+import com.wadamski.ut61dconnect.model.StabilityStatus
+import com.wadamski.ut61dconnect.model.StabilityResult
+import com.wadamski.ut61dconnect.model.evaluate
 import com.wadamski.ut61dconnect.model.AlarmStatus
 import com.wadamski.ut61dconnect.model.MeasurementKey
 import com.wadamski.ut61dconnect.model.shouldSignal
@@ -33,6 +38,8 @@ import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.storage.MeasurementCsv
 import com.wadamski.ut61dconnect.storage.AlarmJournal
 import com.wadamski.ut61dconnect.storage.AlarmEventCsv
+import com.wadamski.ut61dconnect.storage.MeasurementProfileStore
+import java.util.UUID
 import com.wadamski.ut61dconnect.storage.MeasurementStore
 import com.wadamski.ut61dconnect.storage.MeasurementPng
 import com.wadamski.ut61dconnect.model.MeasurementChart
@@ -72,6 +79,10 @@ data class Ut61dUiState(
     val saving: Boolean = false,
     val notice: String? = null,
     val alarmRule: AlarmRule? = null,
+    val alarmDraft: AlarmRule? = null,
+    val profiles: List<MeasurementProfile> = emptyList(),
+    val stabilityConfig: StabilityConfig? = null,
+    val stabilityResult: StabilityResult? = null,
     val alarmStatus: AlarmStatus = AlarmStatus.OFF,
     val alarmEvents: List<AlarmEvent> = emptyList(),
     val recorder: RecorderStatus = RecorderStatus()
@@ -88,10 +99,12 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingRecording: List<Ut61dReading>? = null
     private var tone: ToneGenerator? = null
     private var alarmTracker: AlarmTracker? = null
+    private var triggeredRule: AlarmRule? = null
     private val alarmJournal = AlarmJournal(application.applicationContext)
+    private val profileStore = MeasurementProfileStore(application.applicationContext)
     private var extrema: SeriesExtrema? = null
 
-    private val _uiState = MutableStateFlow(Ut61dUiState(alarmEvents = alarmJournal.load()))
+    private val _uiState = MutableStateFlow(Ut61dUiState(alarmEvents = alarmJournal.load(), profiles = profileStore.load()))
     val uiState: StateFlow<Ut61dUiState> = _uiState.asStateFlow()
 
     init {
@@ -106,7 +119,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     if (!state.measurementPaused && state.latestReading != null &&
                         System.currentTimeMillis() - state.latestReading.timestamp > 5000
                     ) state.copy(latestReading = null,
-                        alarmStatus = if (state.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) else state
+                        alarmStatus = if (state.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF,
+                        stabilityResult = state.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) }) else state
                 }
                 updateRecorderClock()
             }
@@ -117,7 +131,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isConnected = connected,
                     latestReading = if (connected) it.latestReading else null,
                     measurementPaused = if (connected) it.measurementPaused else false,
-                    alarmStatus = if (!connected && it.alarmRule != null) AlarmStatus.WAITING else it.alarmStatus) }
+                    alarmStatus = if (!connected && it.alarmRule != null) AlarmStatus.WAITING else it.alarmStatus,
+                    stabilityResult = if (!connected) it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) } else it.stabilityResult) }
                 if (!connected) alarmTracker?.reset()
                 if (!connected && recording != null) finishRecording("Rozłączono USB")
             }
@@ -206,6 +221,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 captureCount = capture.size,
                 readingHistory = emptyList(),
                 chartHistory = emptyList(),
+                stabilityResult = it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) },
                 minReading = null,
                 maxReading = null,
                 avgReading = null,
@@ -243,6 +259,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 captureCount = capture.size,
                 readingHistory = newHistory,
                 chartHistory = nextChartHistory,
+                stabilityResult = state.stabilityConfig?.evaluate(nextChartHistory),
                 totalPackets = newTotal,
                 minReading = newMin,
                 maxReading = newMax,
@@ -257,10 +274,78 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val paused = !state.measurementPaused
         alarmTracker?.reset()
         _uiState.update { it.copy(measurementPaused = paused, latestReading = if (paused) it.latestReading else null,
-            alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) }
+            alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF,
+            stabilityResult = it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) }) }
         usbSerialManager.setMeasurementsPaused(paused)
     }
 
+
+    fun clearAlarmDraft() {
+        if (_uiState.value.alarmRule == null) _uiState.update { it.copy(alarmDraft = null) }
+    }
+
+    fun saveProfile(name: String, includeAlarm: Boolean) {
+        val state = _uiState.value
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed.length > 60 || state.profiles.size >= 100 ||
+            state.profiles.any { it.name.equals(trimmed, ignoreCase = true) }) {
+            _uiState.update { it.copy(notice = "Wybierz unikalną nazwę (1–60 znaków, maks. 100 profili).") }
+            return
+        }
+        try {
+            val profile = MeasurementProfile(UUID.randomUUID().toString(), trimmed,
+                if (includeAlarm) state.alarmRule ?: state.alarmDraft else null,
+                state.recorder.config, state.stabilityConfig)
+            val items = listOf(profile) + state.profiles
+            profileStore.save(items)
+            _uiState.update { it.copy(profiles = items, notice = "Zapisano profil: " + trimmed) }
+        } catch (e: Exception) {
+            _uiState.update { it.copy(notice = "Nie udało się zapisać profilu.") }
+        }
+    }
+
+    fun applyProfile(id: String) {
+        val state = _uiState.value
+        if (state.alarmRule != null || state.recorder.active || state.recorder.pending) {
+            _uiState.update { it.copy(notice = "Najpierw wyłącz alarm i zakończ poprzednią rejestrację.") }
+            return
+        }
+        val profile = state.profiles.firstOrNull { it.id == id } ?: return
+        _uiState.update {
+            it.copy(alarmDraft = profile.alarm, recorder = RecorderStatus(config = profile.recorder),
+                stabilityConfig = profile.stability,
+                stabilityResult = profile.stability?.let { config ->
+                    if (state.isConnected && !state.measurementPaused && state.latestReading != null)
+                        config.evaluate(state.chartHistory) else StabilityResult(StabilityStatus.WAITING)
+                },
+                notice = "Wczytano profil: " + profile.name + ". Alarm i rejestrator uruchom ręcznie.")
+        }
+    }
+
+    fun deleteProfile(id: String) {
+        val items = _uiState.value.profiles.filterNot { it.id == id }
+        try {
+            profileStore.save(items)
+            _uiState.update { it.copy(profiles = items, notice = "Usunięto profil.") }
+        } catch (e: Exception) {
+            _uiState.update { it.copy(notice = "Nie udało się usunąć profilu.") }
+        }
+    }
+
+    fun startStability(config: StabilityConfig) {
+        val state = _uiState.value
+        val reading = state.latestReading
+        if (!state.isConnected || state.measurementPaused || reading == null ||
+            !config.key.compatibleWith(MeasurementKey.from(reading))) {
+            _uiState.update { it.copy(notice = "Do testu potrzebny aktualny odczyt wybranego rodzaju.") }
+            return
+        }
+        _uiState.update { it.copy(stabilityConfig = config, stabilityResult = config.evaluate(state.chartHistory)) }
+    }
+
+    fun stopStability() {
+        _uiState.update { it.copy(stabilityConfig = null, stabilityResult = null) }
+    }
 
     fun armAlarm(rule: AlarmRule) {
         val state = _uiState.value
@@ -274,12 +359,14 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         alarmTracker = AlarmTracker(rule)
-        _uiState.update { it.copy(alarmRule = rule, alarmStatus = AlarmStatus.WAITING) }
+        triggeredRule = null
+        _uiState.update { it.copy(alarmRule = rule, alarmDraft = rule, alarmStatus = AlarmStatus.WAITING) }
         evaluateAlarm(reading)
     }
 
     fun disableAlarm() {
         alarmTracker = null
+        triggeredRule = null
         _uiState.update { it.copy(alarmRule = null, alarmStatus = AlarmStatus.OFF) }
     }
 
@@ -295,6 +382,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             if (rule.triggerRecording != null && recording == null && pendingRecording == null) {
                 startRecording(rule.triggerRecording)
                 triggered = recording != null
+                if (triggered) triggeredRule = rule
             }
         }
         if (newlyOutside || (state.alarmStatus.outside && next == AlarmStatus.NORMAL)) {
@@ -306,6 +394,10 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         _uiState.update { it.copy(alarmStatus = next) }
+        if (state.alarmStatus.outside && next == AlarmStatus.NORMAL && triggeredRule == rule && rule.stopRecordingOnReturn && recording != null) {
+            captureTimedReading(reading)
+            if (recording != null) finishRecording("Powrót do zakresu alarmu")
+        }
     }
 
     fun clearAlarmEvents() {
@@ -372,6 +464,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(notice = "Połącz miernik, wznów pomiary i zakończ poprzedni zapis.") }
             return
         }
+        triggeredRule = null
         recording = TimedRecording(config, SystemClock.elapsedRealtime(), MeasurementStore.MAX_CAPTURE)
         _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds)) }
     }
@@ -402,6 +495,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private fun finishRecording(reason: String) {
         val session = recording ?: return
         recording = null
+        triggeredRule = null
         val readings = session.snapshot()
         if (readings.isEmpty()) {
             _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.EMPTY,

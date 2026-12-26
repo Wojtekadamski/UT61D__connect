@@ -115,7 +115,7 @@ Na Androidzie 11 lub nowszym można używać ADB przez Wi-Fi, pozostawiając por
 Przy uruchomieniu aplikacja wyświetla samouczek: połączenie USB, uruchomienie pomiarów, wykresy i eksport danych. Można go zamknąć przyciskiem **Rozpocznij pomiary**, a opcja **Nie pokazuj przy następnym uruchomieniu** wyłącza automatyczne wyświetlanie.
 
 W prawym górnym rogu znajduje się przycisk **Ustawienia**. Pozwala wybrać:
-- **Tryb zaawansowany** (domyślnie wyłączony). Tryb podstawowy pokazuje główny odczyt, prosty wykres, historię i zapisy. Włączenie trybu zaawansowanego udostępnia alarmy, rejestrator, interaktywną analizę oraz USB RAW i parametry sterownika. Aktywne alarmy/rejestracja i nieudany zapis pozostają dostępne do zatrzymania/ponowienia również po wyłączeniu trybu. Dotknij pola głównego odczytu, aby powiększyć go na pełny ekran.
+- **Tryb zaawansowany** (domyślnie wyłączony). Tryb podstawowy pokazuje główny odczyt, prosty wykres, historię i zapisy. Włączenie trybu zaawansowanego udostępnia alarmy, rejestrator, interaktywną analizę oraz USB RAW i parametry sterownika. Aktywne alarmy/rejestracja i nieudany zapis pozostają dostępne do zatrzymania/ponowienia również po wyłączeniu trybu. Dotknij pola głównego odczytu, aby powiększyć go na pełny ekran. Lista USB automatycznie znika po nawiązaniu połączenia i wraca po rozłączeniu; w trybie zaawansowanym można ją rozwinąć ręcznie.
 - motyw systemowy, jasny lub ciemny,
 - wielkość tekstu 85%, 100%, 115% lub 130% względem rozmiaru systemowego,
 - pokazywanie samouczka przy uruchomieniu lub otwarcie go natychmiast.
@@ -137,9 +137,14 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 
 - **Alarm progowy**: po połączeniu miernika wybierz dolny lub górny próg (albo oba), w bieżącej jednostce i trybie AC/DC. Możesz włączyć dźwięk i wibrację. Przycisk **Test dźwięku i wibracji** pozwala je sprawdzić bez przekraczania progu; dźwięk korzysta z osobnej systemowej głośności alarmów (nie powiadomień). Przekroczenie jest oznaczane kolorem i sygnalizowane raz przy wejściu w daną strefę; powrót do zakresu umożliwia kolejny alarm. Kompatybilne jednostki są przeliczane na jednostkę konfiguracji progu. Zmiana rzeczywistej funkcji, brak świeżego odczytu i HOLD wstrzymują ocenę. Jest to alarm pomocniczy, nie zabezpieczenie elektryczne.
 - **Histereza** określa, o ile odczyt musi cofnąć się od progu, zanim alarm się skasuje. **Opóźnienie wyzwolenia** 0–300 s wymaga kolejnych aktualnych odczytów poza progiem; HOLD, brak odczytów lub inna funkcja resetują odliczanie. Dziennik zachowuje ostatnich 500 potwierdzonych zdarzeń, również po ponownym uruchomieniu; można go wyeksportować do CSV.
-- W ustawieniach alarmu zaznacz **Rozpocznij rejestrację po alarmie**, wybierz czas i interwał. Potwierdzone przekroczenie uruchamia rejestrator, jeśli nie ma aktywnego lub oczekującego zapisu; pierwsza próbka jest zapisana z odebranej ramki. Alarm pozostaje pomocniczy.
+- W ustawieniach alarmu zaznacz **Rozpocznij rejestrację po alarmie**, wybierz czas i interwał. Potwierdzone przekroczenie uruchamia rejestrator, jeśli nie ma aktywnego lub oczekującego zapisu; pierwsza próbka jest zapisana z odebranej ramki. Alarm pozostaje pomocniczy. Opcjonalnie rejestrację wyzwoloną alarmem można automatycznie zakończyć po potwierdzonym powrocie do zakresu; limit czasu nadal obowiązuje.
 - **Rejestrator**: wybierz czas sesji od 10 s do 4 h oraz odstęp między zapisywanymi próbkami 1–60 s. Program zapisuje wyłącznie odebrane ramki, nie tworzy brakujących próbek. Po upływie czasu, ręcznym zakończeniu lub rozłączeniu USB zapis trafia automatycznie do **Zapisane** jako „Rejestracja automatyczna” (CSV/PNG jak zwykła seria).
 - Rejestrator jest niezależny od bufora ręcznego. Pauza pomiarów zatrzymuje odbiór próbek, lecz zaplanowany czas sesji nadal płynie. Ekran pozostaje włączony podczas aktywnej sesji. Pozostaw aplikację otwartą: nie jest to usługa działająca w tle, a dane niedokończonej sesji są w pamięci. Przy błędzie zapisu użyj **Ponów zapis**, zanim zamkniesz aplikację.
+
+### Profile i stabilność (tryb zaawansowany)
+
+- W panelu pomiarów wybierz **Więcej → Profile pomiarów**. Zapisz bieżącą konfigurację rejestratora i opcjonalnie alarmu oraz testu stabilności pod własną nazwą. Profile są przechowywane lokalnie; wczytanie ustawia parametry, ale nie uzbraja automatycznie alarmu i nie zaczyna nagrywania. Najpierw zakończ aktywny alarm lub zapis.
+- **Więcej → Test stabilności** pozwala podać okno 3–60 s i maksymalną dopuszczalną różnicę MAX−MIN w jednostce odczytu. Stabilność jest potwierdzana tylko dla pełnego okna z co najmniej trzema rzeczywistymi, ważnymi próbkami; zmiana funkcji, HOLD, OL lub przerwy nie potwierdzają stabilności. Przeliczenia kompatybilnych jednostek działają automatycznie. Nie jest to pomiar dokładności urządzenia.
 
 ### Zapis i eksport
 

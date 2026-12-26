@@ -40,6 +40,7 @@ data class AppPreferences(
 
 /** Keep basic navigation simple without hiding active or unsaved automation. */
 object DashboardPresentation {
+    fun showUsbSelector(connected: Boolean, advanced: Boolean, expanded: Boolean): Boolean = !connected || (advanced && expanded)
     fun tabs(advanced: Boolean): List<Int> = if (advanced) listOf(0, 1, 2, 3) else listOf(0, 1, 3)
     fun showAutomationTools(advanced: Boolean, armed: Boolean, recording: Boolean, pendingSave: Boolean): Boolean =
         advanced || armed || recording || pendingSave

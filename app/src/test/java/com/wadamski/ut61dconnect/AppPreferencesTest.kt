@@ -36,6 +36,10 @@ class AppPreferencesTest {
         assertTrue(DashboardPresentation.showAutomationTools(false, true, false, false))
         assertTrue(DashboardPresentation.showAutomationTools(false, false, true, false))
         assertTrue(DashboardPresentation.showAutomationTools(false, false, false, true))
+        assertTrue(DashboardPresentation.showUsbSelector(false, false, false))
+        assertFalse(DashboardPresentation.showUsbSelector(true, false, true))
+        assertFalse(DashboardPresentation.showUsbSelector(true, true, false))
+        assertTrue(DashboardPresentation.showUsbSelector(true, true, true))
     }
 
     @Test fun themeRespectsPreference() {

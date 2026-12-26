@@ -82,6 +82,8 @@ import com.wadamski.ut61dconnect.ui.components.CaptureToolbar
 import com.wadamski.ut61dconnect.ui.components.MeasurementToolsBar
 import com.wadamski.ut61dconnect.ui.components.AlarmSetupDialog
 import com.wadamski.ut61dconnect.ui.components.AlarmJournalDialog
+import com.wadamski.ut61dconnect.ui.components.ProfileManagerDialog
+import com.wadamski.ut61dconnect.ui.components.StabilityDialog
 import com.wadamski.ut61dconnect.ui.components.RecorderSetupDialog
 import com.wadamski.ut61dconnect.ui.components.formatRemaining
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
@@ -110,6 +112,10 @@ fun Ut61dScreen(
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
+    var showProfiles by rememberSaveable { mutableStateOf(false) }
+    var showUsbDetails by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(uiState.isConnected) { if (uiState.isConnected) showUsbDetails = false }
+    var showStability by rememberSaveable { mutableStateOf(false) }
     var showRecorder by rememberSaveable { mutableStateOf(false) }
     val screenView = LocalView.current
     DisposableEffect(screenView, uiState.recorder.active, showLargeDisplay) {
@@ -125,7 +131,8 @@ fun Ut61dScreen(
             AlarmStatus.PENDING_BELOW, AlarmStatus.PENDING_ABOVE -> "Alarm… potwierdzanie"
             else -> "Alarm wstrz."
         } else null,
-        if (uiState.recorder.active) "REC " + formatRemaining(uiState.recorder.remainingSeconds) else null
+        if (uiState.recorder.active) "REC " + formatRemaining(uiState.recorder.remainingSeconds) else null,
+        if (advancedMode) uiState.stabilityResult?.let { "Stab. " + it.status.label } else null
     ).joinToString(" • ").takeIf { it.isNotBlank() }
     var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -251,7 +258,7 @@ fun Ut61dScreen(
                 maxWidth.value, maxHeight.value, LocalDensity.current.fontScale
             )
             val measurementHeader: @Composable () -> Unit = {
-                DeviceSelectionSection(
+                if (DashboardPresentation.showUsbSelector(uiState.isConnected, advancedMode, showUsbDetails)) DeviceSelectionSection(
                     deviceList = uiState.deviceList,
                     showDetails = advancedMode,
                     selectedDeviceName = uiState.selectedDeviceName,
@@ -262,7 +269,12 @@ fun Ut61dScreen(
                     }
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                if (advancedMode && uiState.isConnected) {
+                    TextButton(onClick = { showUsbDetails = !showUsbDetails }) {
+                        Text(if (showUsbDetails) "Ukryj urządzenia USB" else "Pokaż urządzenia USB", fontSize = 11.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
 
                 ControlsToolbar(
                     baudRate = uiState.baudRate,
@@ -316,7 +328,10 @@ fun Ut61dScreen(
                     alarmStatus = uiState.alarmStatus,
                     recorder = uiState.recorder,
                     onAlarm = { showAlarm = true },
-                    onRecorder = { showRecorder = true }
+                    onRecorder = { showRecorder = true },
+                    onProfiles = if (advancedMode) ({ showProfiles = true }) else null,
+                    onStability = if (advancedMode) ({ showStability = true }) else null,
+                    stabilitySummary = if (advancedMode) uiState.stabilityResult?.let { "Stabilność: " + it.status.label } else null
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -400,6 +415,18 @@ fun Ut61dScreen(
         }
     }
 
+    if (showProfiles && advancedMode) {
+        ProfileManagerDialog(uiState.profiles, uiState.alarmRule ?: uiState.alarmDraft,
+            uiState.recorder, uiState.stabilityConfig, uiState.alarmRule != null,
+            onSave = viewModel::saveProfile, onApply = viewModel::applyProfile, onDelete = viewModel::deleteProfile,
+            onDismiss = { showProfiles = false })
+    }
+    if (showStability && advancedMode) {
+        StabilityDialog(uiState.latestReading?.takeIf { uiState.isConnected && !uiState.measurementPaused },
+            uiState.stabilityConfig, uiState.stabilityResult,
+            onStart = viewModel::startStability, onStop = viewModel::stopStability,
+            onDismiss = { showStability = false })
+    }
     if (showLargeDisplay) {
         LargeReadingDialog(uiState.latestReading, uiState.isConnected, uiState.measurementPaused,
             automationStatus = automationStatus, alarmActive = uiState.alarmStatus.outside,
@@ -411,9 +438,11 @@ fun Ut61dScreen(
         AlarmSetupDialog(
             reading = uiState.latestReading?.takeIf { uiState.isConnected && !uiState.measurementPaused },
             rule = uiState.alarmRule,
+            draft = uiState.alarmDraft,
             status = uiState.alarmStatus,
             onArm = viewModel::armAlarm,
             onDisable = viewModel::disableAlarm,
+            onClearDraft = viewModel::clearAlarmDraft,
             onTest = viewModel::testAlarm,
             onOpenJournal = { showAlarm = false; showAlarmJournal = true },
             onDismiss = { showAlarm = false }

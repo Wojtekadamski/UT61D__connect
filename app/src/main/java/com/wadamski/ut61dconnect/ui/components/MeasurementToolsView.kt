@@ -29,8 +29,12 @@ fun MeasurementToolsBar(
     alarmStatus: AlarmStatus,
     recorder: RecorderStatus,
     onAlarm: () -> Unit,
-    onRecorder: () -> Unit
+    onRecorder: () -> Unit,
+    onProfiles: (() -> Unit)? = null,
+    onStability: (() -> Unit)? = null,
+    stabilitySummary: String? = null
 ) {
+    var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedButton(onClick = onAlarm, modifier = Modifier.weight(1f),
@@ -43,7 +47,15 @@ fun MeasurementToolsBar(
                 Text(if (recorder.active) "REC • " + formatRemaining(recorder.remainingSeconds) else "Rejestrator",
                     fontSize = 12.sp)
             }
+            if (onProfiles != null || onStability != null) Box {
+                TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Więcej", fontSize = 12.sp) }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    if (onProfiles != null) DropdownMenuItem(text = { Text("Profile pomiarów") }, onClick = { expanded = false; onProfiles() })
+                    if (onStability != null) DropdownMenuItem(text = { Text("Test stabilności") }, onClick = { expanded = false; onStability() })
+                }
+            }
         }
+        if (!stabilitySummary.isNullOrBlank()) Text(stabilitySummary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (recorder.pending || recorder.phase == RecorderPhase.SAVED || recorder.phase == RecorderPhase.EMPTY) {
             Text(recorderLabel(recorder), fontSize = 11.sp,
                 color = if (recorder.phase == RecorderPhase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -68,32 +80,36 @@ fun recorderLabel(status: RecorderStatus): String = when (status.phase) {
 fun AlarmSetupDialog(
     reading: Ut61dReading?,
     rule: AlarmRule?,
+    draft: AlarmRule?,
     status: AlarmStatus,
     onArm: (AlarmRule) -> Unit,
     onDisable: () -> Unit,
+    onClearDraft: () -> Unit,
     onTest: (Boolean, Boolean) -> Unit,
     onOpenJournal: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val liveKey = reading?.takeIf { it.value?.isFinite() == true && !it.isHold }?.let { MeasurementKey.from(it) }
-    // Keep an existing rule's threshold unit when the meter merely autoranges.
-    val key = remember { rule?.key?.takeIf { old -> liveKey == null || old.compatibleWith(liveKey) } ?: liveKey }
-    var lower by remember { mutableStateOf(rule?.takeIf { it.key == key }?.lower?.toString().orEmpty()) }
-    var upper by remember { mutableStateOf(rule?.takeIf { it.key == key }?.upper?.toString().orEmpty()) }
-    var sound by remember { mutableStateOf(rule?.sound ?: true) }
-    var vibration by remember { mutableStateOf(rule?.vibration ?: true) }
-    var hysteresis by remember { mutableStateOf(rule?.takeIf { it.key == key }?.hysteresis?.toString() ?: "0") }
-    var dwell by remember { mutableStateOf((rule?.dwellSeconds ?: 0).toString()) }
-    var trigger by remember { mutableStateOf(rule?.triggerRecording != null) }
-    var triggerDuration by remember { mutableStateOf((rule?.triggerRecording?.durationSeconds ?: 60).toString()) }
-    var triggerInterval by remember { mutableStateOf((rule?.triggerRecording?.intervalSeconds ?: 1).toString()) }
+    // A profile may prepare an alarm without arming it; retain its threshold unit.
+    val preset = rule ?: draft
+    val key = remember { if (rule == null && draft != null) draft.key else preset?.key?.takeIf { old -> liveKey == null || old.compatibleWith(liveKey) } ?: liveKey }
+    var lower by remember { mutableStateOf(preset?.takeIf { it.key == key }?.lower?.toString().orEmpty()) }
+    var upper by remember { mutableStateOf(preset?.takeIf { it.key == key }?.upper?.toString().orEmpty()) }
+    var sound by remember { mutableStateOf(preset?.sound ?: true) }
+    var vibration by remember { mutableStateOf(preset?.vibration ?: true) }
+    var hysteresis by remember { mutableStateOf(preset?.takeIf { it.key == key }?.hysteresis?.toString() ?: "0") }
+    var dwell by remember { mutableStateOf((preset?.dwellSeconds ?: 0).toString()) }
+    var trigger by remember { mutableStateOf(preset?.triggerRecording != null) }
+    var stopOnReturn by remember { mutableStateOf(preset?.stopRecordingOnReturn ?: false) }
+    var triggerDuration by remember { mutableStateOf((preset?.triggerRecording?.durationSeconds ?: 60).toString()) }
+    var triggerInterval by remember { mutableStateOf((preset?.triggerRecording?.intervalSeconds ?: 1).toString()) }
     val h = hysteresis.trim().replace(',', '.').toDoubleOrNull()
     val d = dwell.trim().toIntOrNull()
     val rec = if (trigger) runCatching { RecorderConfig(triggerDuration.trim().toInt(), triggerInterval.trim().toInt()) }.getOrNull() else null
     val min = lower.trim().replace(',', '.').toDoubleOrNull()
     val max = upper.trim().replace(',', '.').toDoubleOrNull()
     val candidate = if (key != null && (lower.isBlank() || min != null) && (upper.isBlank() || max != null) && h != null && d != null && (!trigger || rec != null)) {
-        runCatching { AlarmRule(key, min, max, sound, vibration, h, d, rec) }.getOrNull()
+        runCatching { AlarmRule(key, min, max, sound, vibration, h, d, rec, stopRecordingOnReturn = trigger && stopOnReturn) }.getOrNull()
     } else null
     val canArm = candidate != null && liveKey != null && key?.compatibleWith(liveKey) == true
     AlertDialog(
@@ -139,7 +155,11 @@ fun AlarmSetupDialog(
                         supportingText = { Text("1–60 s") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     if (rec == null) Text("Sprawdź czas i interwał rejestracji.", color = MaterialTheme.colorScheme.error)
-                    Text("Każde nowe potwierdzone przekroczenie uruchamia zapis, jeśli rejestrator jest wolny.", style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Zakończ po powrocie do zakresu", Modifier.weight(1f))
+                        Switch(stopOnReturn, { stopOnReturn = it })
+                    }
+                    Text("Każde nowe potwierdzone przekroczenie uruchamia zapis, jeśli rejestrator jest wolny. Zapis zakończy się najpóźniej po ustalonym czasie.", style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Dźwięk", Modifier.weight(1f))
@@ -157,6 +177,7 @@ fun AlarmSetupDialog(
                 Text("Alarm jest pomocniczy; nie zastępuje zabezpieczeń elektrycznych ani alarmu miernika. Brak lub HOLD odczytu nie oznacza bezpiecznej wartości.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (rule != null) TextButton(onClick = { onDisable(); onDismiss() }) { Text("Wyłącz alarm") }
+                else if (draft != null) TextButton(onClick = { onClearDraft(); onDismiss() }) { Text("Nowa konfiguracja alarmu") }
             }
         },
         confirmButton = { TextButton(enabled = canArm, onClick = { candidate?.let(onArm); onDismiss() }) { Text("Uzbrój") } },

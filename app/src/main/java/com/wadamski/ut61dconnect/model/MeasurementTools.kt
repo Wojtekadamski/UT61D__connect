@@ -19,7 +19,8 @@ data class AlarmRule(
     val vibration: Boolean,
     val hysteresis: Double = 0.0,
     val dwellSeconds: Int = 0,
-    val triggerRecording: RecorderConfig? = null
+    val triggerRecording: RecorderConfig? = null,
+    val stopRecordingOnReturn: Boolean = false
 ) {
     init {
         require(lower != null || upper != null) { "Podaj co najmniej jeden próg." }
@@ -28,6 +29,7 @@ data class AlarmRule(
         require(hysteresis.isFinite() && hysteresis >= 0.0) { "Histereza musi być nieujemna." }
         require(lower == null || upper == null || hysteresis <= (upper - lower) / 2.0) { "Histereza nie może przekraczać połowy zakresu." }
         require(dwellSeconds in 0..300) { "Opóźnienie od 0 do 300 s." }
+        require(!stopRecordingOnReturn || triggerRecording != null) { "Włącz wyzwalaną rejestrację." }
     }
 
     fun evaluate(reading: Ut61dReading?): AlarmStatus {
