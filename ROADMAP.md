@@ -10,22 +10,24 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Podpisane wydania GitHub i aktualizator w aplikacji
 - [x] Alarmy progowe z sygnalizacją oraz czasowy rejestrator
 
-## 1.6 — Inteligentne jednostki (w trakcie weryfikacji)
+## 1.6 — Inteligentne jednostki (wydane)
 
 - [x] Jawna konwersja jednostek napięcia, prądu, rezystancji, częstotliwości, pojemności i temperatury
 - [x] Jeden przebieg i statystyki podczas zmian kompatybilnego zakresu
 - [x] Progi alarmowe zachowują jednostkę konfiguracji, przeliczają kompatybilne odczyty
 - [x] Oddzielenie AC/DC, REL i rzeczywiście różnych funkcji (w tym diody, ciągłości, NCV)
 - [x] Archiwum i CSV zachowują oryginalny odczyt, jednostkę, czas i ramkę; wykres/PNG normalizuje tylko wizualizację
-- [ ] Udana kompilacja, testy, wydanie i sprawdzenie przełączania zakresów na mierniku
+- [x] Udana kompilacja, testy i wydanie 1.6
+- [ ] Sprawdzenie przełączania zakresów na fizycznym mierniku (oczekuje na próbę użytkownika)
 
-## 1.7 — Zaawansowany wykres
+## 1.7 — Zaawansowany wykres (w trakcie weryfikacji)
 
-- [ ] Okna czasu i dostęp do dłuższej historii bieżącej sesji
-- [ ] Powiększenie, przesuwanie, dopasowanie całego zakresu
-- [ ] Dwa kursory pomiarowe: czas, wartości, Δt, ΔX
-- [ ] Średnia krocząca, odchylenie standardowe i statystyki zaznaczenia
-- [ ] Czytelne etykiety, przerwy OL/brak próbek, testy telefon/tablet, eksport wykresu
+- [x] Okna czasu i dostęp do dłuższej historii bieżącej sesji
+- [x] Powiększenie, przesuwanie, dopasowanie całego zakresu
+- [x] Dwa kursory pomiarowe: czas, wartości, Δt, ΔX
+- [x] Średnia krocząca, odchylenie standardowe i statystyki zaznaczenia
+- [x] Czytelne etykiety, przerwy OL/brak próbek, obsługa okna również w archiwalnym wykresie
+- [ ] Udana kompilacja i wydanie; próba interakcji na telefonie/tablecie (PNG nadal eksportuje cały segment archiwalny)
 
 ## 1.8 — Automatyzacja i profile
 

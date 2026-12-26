@@ -2,6 +2,9 @@ package com.wadamski.ut61dconnect.ui.components
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,15 +18,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.nativeCanvas
@@ -34,6 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wadamski.ut61dconnect.model.MeasurementChart
+import com.wadamski.ut61dconnect.model.MeasurementUnits
+import com.wadamski.ut61dconnect.model.ChartWindow
+import com.wadamski.ut61dconnect.model.VisibleStatistics
+import com.wadamski.ut61dconnect.model.fullWindow
+import com.wadamski.ut61dconnect.model.windowed
+import com.wadamski.ut61dconnect.model.nearestNumeric
+import com.wadamski.ut61dconnect.model.movingAverage
 import com.wadamski.ut61dconnect.model.needsScrollableChart
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import java.text.SimpleDateFormat
@@ -51,12 +68,43 @@ fun MeasurementChartView(
     onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
     archived: Boolean = false,
-    maxSamples: Int = MeasurementChart.MAX_SAMPLES,
+    maxSamples: Int = MeasurementChart.MAX_LIVE_SAMPLES,
     automationStatus: String? = null,
     automationAlarm: Boolean = false
 ) {
-    val chart = remember(readings, maxSamples) { MeasurementChart.from(readings, maxSamples) }
+    val fullChart = remember(readings, maxSamples) { MeasurementChart.from(readings, maxSamples) }
     val last = readings.firstOrNull()
+    val seriesKey = last?.let { listOf(MeasurementUnits.family(it.measurementMode), it.isAc, it.isDc, it.isRel,
+        if (it.measurementMode == null) it.unit else null, if (archived) readings.lastOrNull()?.timestamp else null) }
+    var durationMs by remember(seriesKey) { mutableStateOf<Long?>(if (archived) null else 60_000L) }
+    var manualWindow by remember(seriesKey) { mutableStateOf<ChartWindow?>(null) }
+    var cursorMode by remember(seriesKey) { mutableStateOf(false) }
+    var cursorA by remember(seriesKey) { mutableStateOf<Long?>(null) }
+    var cursorB by remember(seriesKey) { mutableStateOf<Long?>(null) }
+    var chooseA by remember(seriesKey) { mutableStateOf(true) }
+    var averageLine by remember(seriesKey) { mutableStateOf(false) }
+    val window = fullChart?.let { manualWindow?.clamp(it.fullWindow) ?: it.fullWindow.latest(durationMs) }
+    val chart = remember(fullChart, window) { if (fullChart != null && window != null) fullChart.windowed(window) else null }
+    val stats = remember(chart) { chart?.let { VisibleStatistics.from(it.samples) } }
+    val a = fullChart?.samples?.firstOrNull { it.timestamp == cursorA && it.value?.isFinite() == true }
+    val b = fullChart?.samples?.firstOrNull { it.timestamp == cursorB && it.value?.isFinite() == true }
+    val selectionStats = remember(fullChart, a, b) {
+        if (fullChart != null && a != null && b != null) {
+            VisibleStatistics.from(fullChart.samples.filter { it.timestamp in minOf(a.timestamp,b.timestamp)..maxOf(a.timestamp,b.timestamp) })
+        } else null
+    }
+    fun transform(zoom: Double, pan: Double, anchor: Double) {
+        val bounds = fullChart?.fullWindow ?: return
+        val current = manualWindow?.clamp(bounds) ?: window ?: return
+        manualWindow = current.zoom(zoom, anchor, bounds).pan(pan, bounds)
+    }
+    fun chooseCursor(fraction: Double) {
+        if (!cursorMode || window == null || chart == null) return
+        val sample = chart.nearestNumeric(window.timeAt(fraction)) ?: return
+        manualWindow = window
+        if (chooseA) cursorA = sample.timestamp else cursorB = sample.timestamp
+        chooseA = !chooseA
+    }
     val colorScheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
@@ -65,7 +113,7 @@ fun MeasurementChartView(
         tonalElevation = 1.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = needsScrollableChart(maxHeight.value - if (automationStatus.isNullOrBlank()) 0f else 24f, LocalDensity.current.fontScale)
+            val scrollable = needsScrollableChart(maxHeight.value - 130f - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 52f else 0f), LocalDensity.current.fontScale)
             Column(
                 modifier = (if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     else Modifier.fillMaxSize()).padding(10.dp),
@@ -138,10 +186,46 @@ fun MeasurementChartView(
                             fontSize = 13.sp
                         )
                     }
-                    ChartCanvas(chart, if (scrollable) Modifier.fillMaxWidth().height(180.dp)
-                        else Modifier.fillMaxWidth().weight(1f))
+                    ChartNavigation(
+                        durationMs = durationMs,
+                        manual = manualWindow != null,
+                        cursorMode = cursorMode,
+                        averageLine = averageLine,
+                        onRange = { selected -> durationMs = selected; manualWindow = null; cursorA = null; cursorB = null; chooseA = true },
+                        onZoom = { factor -> transform(factor, 0.0, 0.5) },
+                        onPan = { fraction -> transform(1.0, fraction, 0.5) },
+                        onReset = { manualWindow = null; cursorA = null; cursorB = null; chooseA = true },
+                        onCursor = {
+                            cursorMode = !cursorMode
+                            if (!cursorMode) { cursorA = null; cursorB = null; chooseA = true }
+                        },
+                        onAverage = { averageLine = !averageLine }
+                    )
+                    if (stats != null) {
+                        Text("Okno: MIN " + shortNumber(stats.min) + " • MAX " + shortNumber(stats.max) +
+                            " • ŚR " + shortNumber(stats.average) + " • σ " + shortNumber(stats.stdDev) + " " + chart.unit,
+                            fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                    } else Text("Brak wartości liczbowych w wybranym oknie.", fontSize = 11.sp)
+                    if (cursorMode) {
+                        Text("Dotknij wykresu: kursor " + (if (chooseA) "A" else "B") +
+                            " • A: " + (a?.value?.let(::shortNumber) ?: "–") +
+                            " • B: " + (b?.value?.let(::shortNumber) ?: "–") + " " + chart.unit,
+                            fontSize = 11.sp, color = colorScheme.primary)
+                        if (a != null && b != null && a.value != null && b.value != null) {
+                            val deltaT = (b.timestamp - a.timestamp) / 1000.0
+                            val delta = b.value - a.value
+                            Text("Δt " + shortNumber(deltaT) + " s • Δ " + shortNumber(delta) + " " + chart.unit +
+                                if (deltaT != 0.0) " • Δ/t " + shortNumber(delta / deltaT) + " " + chart.unit + "/s" else "",
+                                fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            if (selectionStats != null) Text("A–B: " + selectionStats.count + " próbek • ŚR " + shortNumber(selectionStats.average) + " • σ " + shortNumber(selectionStats.stdDev) + " " + chart.unit, fontSize = 11.sp)
+                        }
+                    }
+                    ChartCanvas(chart, if (scrollable) Modifier.fillMaxWidth().height(200.dp)
+                        else Modifier.fillMaxWidth().weight(1f),
+                        cursorMode = cursorMode, cursorA = cursorA, cursorB = cursorB,
+                        averageLine = averageLine, onTransform = ::transform, onTap = ::chooseCursor)
                     Text(
-                        if (archived) "Czas (HH:mm:ss) • zapisane ramki" else "Czas (HH:mm:ss) • ostatnie maks. $maxSamples ramek",
+                        if (archived) "Czas HH:mm:ss • przesuń lub uszczypnij wykres" else "Czas HH:mm:ss • ostatnie maks. $maxSamples ramek • przesuń lub uszczypnij wykres",
                         color = colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
@@ -151,8 +235,40 @@ fun MeasurementChartView(
     }
 }
 
+private fun shortNumber(value: Double): String = String.format(Locale.getDefault(), "%.5g", value)
+
 @Composable
-private fun ChartCanvas(chart: MeasurementChart, modifier: Modifier = Modifier) {
+private fun ChartNavigation(
+    durationMs: Long?, manual: Boolean, cursorMode: Boolean, averageLine: Boolean,
+    onRange: (Long?) -> Unit, onZoom: (Double) -> Unit, onPan: (Double) -> Unit,
+    onReset: () -> Unit, onCursor: () -> Unit, onAverage: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("1 min" to 60_000L, "5 min" to 300_000L, "15 min" to 900_000L, "60 min" to 3_600_000L, "Całość" to null)
+            .forEach { (label, duration) ->
+                FilterChip(selected = !manual && durationMs == duration, onClick = { onRange(duration) },
+                    label = { Text(label, fontSize = 11.sp) })
+            }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onPan(-0.3) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("◀") }
+        TextButton(onClick = { onZoom(0.5) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("−") }
+        TextButton(onClick = { onZoom(2.0) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+") }
+        TextButton(onClick = { onPan(0.3) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("▶") }
+        FilterChip(selected = cursorMode, onClick = onCursor, label = { Text("Kursory", fontSize = 11.sp) })
+        FilterChip(selected = averageLine, onClick = onAverage, label = { Text("ŚR 10", fontSize = 11.sp) })
+        TextButton(onClick = onReset) { Text(if (manual) "Śledź" else "Reset", fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun ChartCanvas(
+    chart: MeasurementChart, modifier: Modifier = Modifier,
+    cursorMode: Boolean, cursorA: Long?, cursorB: Long?, averageLine: Boolean,
+    onTransform: (Double, Double, Double) -> Unit, onTap: (Double) -> Unit
+) {
     val lineColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -171,8 +287,31 @@ private fun ChartCanvas(chart: MeasurementChart, modifier: Modifier = Modifier) 
             timeFormatter.format(Date(time))
         }
     }
+    val currentLabels by rememberUpdatedState(yLabels)
+    val currentTransform by rememberUpdatedState(onTransform)
+    val currentTap by rememberUpdatedState(onTap)
+    val averages = remember(chart, averageLine) { if (averageLine) chart.movingAverage() else emptyList() }
+    val averageColor = MaterialTheme.colorScheme.tertiary
+    val cursorColor = MaterialTheme.colorScheme.secondary
+    val pointerModifier = Modifier.pointerInput(Unit) {
+        detectTransformGestures { centroid, pan, zoom, _ ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx() }
+            val left = (currentLabels.maxOf { paint.measureText(it) } + 8.dp.toPx()).coerceAtMost(size.width * 0.4f)
+            val right = size.width - 6.dp.toPx()
+            val width = (right - left).coerceAtLeast(1f)
+            val anchor = ((centroid.x - left) / width).coerceIn(0f, 1f)
+            if (zoom != 1f || kotlin.math.abs(pan.x) > 0.5f) currentTransform(zoom.toDouble(), (-pan.x / width).toDouble(), anchor.toDouble())
+        }
+    }.then(if (cursorMode) Modifier.pointerInput(Unit) {
+        detectTapGestures { point ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx() }
+            val left = (currentLabels.maxOf { paint.measureText(it) } + 8.dp.toPx()).coerceAtMost(size.width * 0.4f)
+            val right = size.width - 6.dp.toPx()
+            if (point.x in left..right && right > left) currentTap(((point.x - left) / (right - left)).toDouble())
+        }
+    } else Modifier)
     Canvas(
-        modifier = modifier.semantics {
+        modifier = modifier.then(pointerModifier).semantics {
             contentDescription = "Wykres pomiarów ${chart.unit}, ${chart.validCount} wartości."
         }
     ) {
@@ -233,6 +372,38 @@ private fun ChartCanvas(chart: MeasurementChart, modifier: Modifier = Modifier) 
             previous = point
             previousTimestamp = sample.timestamp
             lastValid = point
+        }
+        if (averageLine) {
+            var prior: Offset? = null
+            var priorTime: Long? = null
+            chart.samples.forEachIndexed { index, sample ->
+                val value = averages.getOrNull(index)
+                if (value == null) { prior = null; priorTime = null }
+                else {
+                    val point = Offset(left + chart.xFraction(sample.timestamp) * width, bottom - chart.yFraction(value) * height)
+                    if (priorTime?.let { sample.timestamp - it <= 5000 } == true) {
+                        prior?.let { drawLine(averageColor, it, point, 2.dp.toPx(), StrokeCap.Round) }
+                    }
+                    prior = point
+                    priorTime = sample.timestamp
+                }
+            }
+        }
+        if (cursorMode) {
+            listOf("A" to cursorA, "B" to cursorB).forEach { (label, time) ->
+                if (time != null && time in chart.startTime..chart.endTime) {
+                    val sample = chart.samples.firstOrNull { it.timestamp == time && it.value?.isFinite() == true }
+                    if (sample?.value != null) {
+                        val x = left + chart.xFraction(time) * width
+                        val y = bottom - chart.yFraction(sample.value) * height
+                        drawLine(cursorColor, Offset(x, top), Offset(x, bottom), 1.5.dp.toPx())
+                        drawCircle(cursorColor, 5.dp.toPx(), Offset(x, y))
+                        labelPaint.color = cursorColor.toArgb()
+                        labelPaint.textAlign = Paint.Align.CENTER
+                        native.drawText(label, x, top + 14.dp.toPx(), labelPaint)
+                    }
+                }
+            }
         }
         lastValid?.let { point ->
             drawCircle(surface, radius = 5.dp.toPx(), center = point)

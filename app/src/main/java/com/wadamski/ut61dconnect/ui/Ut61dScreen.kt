@@ -149,9 +149,9 @@ fun Ut61dScreen(
         }
     }
 
-    val chartReadings = frozenChart ?: uiState.readingHistory
+    val chartReadings = frozenChart ?: uiState.chartHistory
     val toggleChartPause: () -> Unit = {
-        frozenChart = if (frozenChart == null) uiState.readingHistory.toList() else null
+        frozenChart = if (frozenChart == null) uiState.chartHistory.toList() else null
     }
     var baudDropdownExpanded by remember { mutableStateOf(false) }
 

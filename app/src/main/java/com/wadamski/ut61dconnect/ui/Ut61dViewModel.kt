@@ -54,6 +54,7 @@ data class Ut61dUiState(
     val baudRate: Int = 9600,
     val latestReading: Ut61dReading? = null,
     val readingHistory: List<Ut61dReading> = emptyList(),
+    val chartHistory: List<Ut61dReading> = emptyList(),
     val minReading: Double? = null,
     val maxReading: Double? = null,
     val avgReading: Double? = null,
@@ -193,6 +194,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 captureCount = capture.size,
                 readingHistory = emptyList(),
+                chartHistory = emptyList(),
                 minReading = null,
                 maxReading = null,
                 avgReading = null,
@@ -217,6 +219,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             val sameMode = previous == null || previous.compatibleWith(reading)
             val history = if (sameMode) state.readingHistory else emptyList()
             val newHistory = (listOf(reading) + history).take(100)
+            val chartHistory = if (sameMode) state.chartHistory else emptyList()
+            val nextChartHistory = (listOf(reading) + chartHistory).take(MeasurementChart.MAX_LIVE_SAMPLES)
             val newTotal = state.totalPackets + 1
 
             val newMin = newExtrema.minIn(reading.unit)
@@ -227,6 +231,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 latestReading = reading,
                 captureCount = capture.size,
                 readingHistory = newHistory,
+                chartHistory = nextChartHistory,
                 totalPackets = newTotal,
                 minReading = newMin,
                 maxReading = newMax,

@@ -14,7 +14,7 @@ Plan kolejnych wydań i lista TODO: **[Roadmapa](ROADMAP.md)**.
 | --- | --- |
 | Pomiar na żywo | Odczyt wartości, jednostki, AC/DC oraz flag AUTO, HOLD, MIN/MAX, REL i baterii. |
 | Tryby miernika | Napięcie AC/DC, prąd, rezystancja, częstotliwość, wypełnienie, pojemność, temperatura, dioda, ciągłość i NCV. Dostępne tryby zależą od miernika. |
-| Wykres | Automatyczne skalowanie osi, czas na osi X, widok pełnoekranowy i niezależna pauza widoku. |
+| Wykres | Do 3600 odczytów, okna czasowe, zoom, przesuwanie, kursory A/B, średnia krocząca i statystyki. |
 | Alarmy progowe | Opcjonalny dolny/górny próg, informacja wizualna, dźwięk i wibracja przy przekroczeniu. |
 | Rejestrator automatyczny | Rejestracja na czas 10 s–4 h, interwał 1–60 s, automatyczny zapis do archiwum. |
 | Statystyki | MIN i MAX bieżącej jednorodnej serii, średnia ostatnich 100 ramek i licznik odebranych pomiarów. |
@@ -123,7 +123,9 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 ### Pomiar i wykres
 
 - Zakładka **Historia** pokazuje ostatnie 100 odczytów i aktualne statystyki.
-- **Wykres** wyświetla ostatnie 100 ramek; przyciski **Pełny ekran** i **Wstrzymaj widok** ułatwiają analizę.
+- **Wykres** przechowuje do 3600 ostatnich ramek zgodnego rodzaju pomiaru (historia tekstowa nadal 100); przyciski **Pełny ekran** i **Wstrzymaj widok** ułatwiają analizę.
+- Wybierz okno 1/5/15/60 min lub całość. Uszczypnij wykres, przesuwaj go poziomo albo użyj przycisków −/+ i strzałek. **Śledź** powraca do najnowszych danych.
+- **Kursory**: dotknij kolejno pozycji A i B, by wybrać najbliższe rzeczywiste próbki i obliczyć Δt, Δ wartości oraz zmianę w czasie; statystyki A–B dotyczą wybranego przedziału. **ŚR 10** pokazuje średnią kroczącą z maks. 10 ostatnich próbek, z zachowaniem przerw. Pod wykresem wyświetlane są statystyki widocznego okna (MIN, MAX, średnia, odchylenie standardowe populacji).
 - Na mniejszych ekranach zakładki znajdują się nad treścią. **Pomiary** zawierają przewijane kontrolki i historię, a **Wykres** korzysta z całej dostępnej powierzchni. Przy małej wysokości można przewinąć wykres zamiast zmniejszać obszar rysowania.
 - Oś X przedstawia czas, oś Y wartość w jednostce miernika. Zmiana kompatybilnego zakresu nie resetuje statystyk ani wykresu: wartości są przeliczane do jednostki najnowszego odczytu. Zmiana rzeczywistej funkcji, AC/DC lub REL rozpoczyna nową jednorodną serię.
 - OL oraz dłuższe przerwy w danych pozostawiają przerwę w linii.

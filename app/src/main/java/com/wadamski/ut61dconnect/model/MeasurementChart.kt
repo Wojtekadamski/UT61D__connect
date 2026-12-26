@@ -23,6 +23,7 @@ data class MeasurementChart(
 
     companion object {
         const val MAX_SAMPLES = 100
+        const val MAX_LIVE_SAMPLES = 3600
 
         fun from(history: List<Ut61dReading>, maxSamples: Int = MAX_SAMPLES): MeasurementChart? {
             require(maxSamples > 0)
