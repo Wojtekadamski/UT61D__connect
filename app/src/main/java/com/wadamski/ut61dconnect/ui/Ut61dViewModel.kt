@@ -4,9 +4,23 @@ import android.app.Application
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.net.Uri
+import android.os.SystemClock
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
+import com.wadamski.ut61dconnect.model.AlarmRule
+import com.wadamski.ut61dconnect.model.AlarmStatus
+import com.wadamski.ut61dconnect.model.MeasurementKey
+import com.wadamski.ut61dconnect.model.shouldSignal
+import com.wadamski.ut61dconnect.model.RecorderConfig
+import com.wadamski.ut61dconnect.model.RecorderPhase
+import com.wadamski.ut61dconnect.model.RecorderStatus
+import com.wadamski.ut61dconnect.model.TimedRecording
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.RecordKind
 import com.wadamski.ut61dconnect.model.SavedMeasurement
@@ -48,7 +62,10 @@ data class Ut61dUiState(
     val savedRecords: List<SavedMeasurementSummary> = emptyList(),
     val openedRecord: SavedMeasurement? = null,
     val saving: Boolean = false,
-    val notice: String? = null
+    val notice: String? = null,
+    val alarmRule: AlarmRule? = null,
+    val alarmStatus: AlarmStatus = AlarmStatus.OFF,
+    val recorder: RecorderStatus = RecorderStatus()
 )
 
 class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
@@ -58,6 +75,9 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     // Access only from the ViewModel's main coroutine. A save takes an immutable copy.
     private val capture = ArrayList<Ut61dReading>()
     private var openJob: Job? = null
+    private var recording: TimedRecording? = null
+    private var pendingRecording: List<Ut61dReading>? = null
+    private var tone: ToneGenerator? = null
 
     private val _uiState = MutableStateFlow(Ut61dUiState())
     val uiState: StateFlow<Ut61dUiState> = _uiState.asStateFlow()
@@ -71,8 +91,10 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { state ->
                     if (!state.measurementPaused && state.latestReading != null &&
                         System.currentTimeMillis() - state.latestReading.timestamp > 5000
-                    ) state.copy(latestReading = null) else state
+                    ) state.copy(latestReading = null,
+                        alarmStatus = if (state.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) else state
                 }
+                updateRecorderClock()
             }
         }
 
@@ -80,7 +102,9 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             usbSerialManager.isConnected.collect { connected ->
                 _uiState.update { it.copy(isConnected = connected,
                     latestReading = if (connected) it.latestReading else null,
-                    measurementPaused = if (connected) it.measurementPaused else false) }
+                    measurementPaused = if (connected) it.measurementPaused else false,
+                    alarmStatus = if (!connected && it.alarmRule != null) AlarmStatus.WAITING else it.alarmStatus) }
+                if (!connected && recording != null) finishRecording("Rozłączono USB")
             }
         }
 
@@ -148,11 +172,13 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val baudRate = _uiState.value.baudRate
 
         clearStats(resetCapture = false)
-        _uiState.update { it.copy(latestReading = null, measurementPaused = false) }
+        _uiState.update { it.copy(latestReading = null, measurementPaused = false,
+            alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) }
         usbSerialManager.connect(device, baudRate)
     }
 
     fun disconnect() {
+        if (recording != null) finishRecording("Rozłączono USB")
         usbSerialManager.disconnect()
     }
 
@@ -177,6 +203,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private fun onNewReading(reading: Ut61dReading) {
         if (_uiState.value.measurementPaused || !_uiState.value.isConnected) return
         if (capture.size < MeasurementStore.MAX_CAPTURE) capture.add(reading)
+        evaluateAlarm(reading)
+        captureTimedReading(reading)
         _uiState.update { state ->
             val previous = state.readingHistory.firstOrNull()
             val sameMode = previous == null ||
@@ -214,8 +242,114 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (!state.isConnected) return
         val paused = !state.measurementPaused
-        _uiState.update { it.copy(measurementPaused = paused, latestReading = if (paused) it.latestReading else null) }
+        _uiState.update { it.copy(measurementPaused = paused, latestReading = if (paused) it.latestReading else null,
+            alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) }
         usbSerialManager.setMeasurementsPaused(paused)
+    }
+
+
+    fun armAlarm(rule: AlarmRule) {
+        val state = _uiState.value
+        val reading = state.latestReading
+        if (!state.isConnected || state.measurementPaused || reading == null ||
+            reading.isHold || reading.value?.isFinite() != true ||
+            MeasurementKey.from(reading) != rule.key ||
+            System.currentTimeMillis() - reading.timestamp > 5000
+        ) {
+            _uiState.update { it.copy(notice = "Do uzbrojenia alarmu potrzebny jest aktualny odczyt w wybranym trybie.") }
+            return
+        }
+        _uiState.update { it.copy(alarmRule = rule, alarmStatus = AlarmStatus.WAITING) }
+        evaluateAlarm(reading)
+    }
+
+    fun disableAlarm() {
+        _uiState.update { it.copy(alarmRule = null, alarmStatus = AlarmStatus.OFF) }
+    }
+
+    private fun evaluateAlarm(reading: Ut61dReading) {
+        val state = _uiState.value
+        val rule = state.alarmRule ?: return
+        val next = rule.evaluate(reading)
+        if (shouldSignal(state.alarmStatus, next)) signalAlarm(rule)
+        _uiState.update { it.copy(alarmStatus = next) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signalAlarm(rule: AlarmRule) {
+        if (rule.sound) runCatching {
+            val generator = tone ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80).also { tone = it }
+            generator.startTone(ToneGenerator.TONE_PROP_BEEP2, 250)
+        }
+        if (rule.vibration) runCatching {
+            val vibrator = getApplication<Application>().getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (vibrator?.hasVibrator() == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else vibrator.vibrate(250)
+            }
+        }
+    }
+
+    fun startRecording(config: RecorderConfig) {
+        val state = _uiState.value
+        if (!state.isConnected || state.measurementPaused || recording != null || pendingRecording != null) {
+            _uiState.update { it.copy(notice = "Połącz miernik, wznów pomiary i zakończ poprzedni zapis.") }
+            return
+        }
+        recording = TimedRecording(config, SystemClock.elapsedRealtime(), MeasurementStore.MAX_CAPTURE)
+        _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds)) }
+    }
+
+    private fun captureTimedReading(reading: Ut61dReading) {
+        val session = recording ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (session.expired(now)) {
+            finishRecording("Upłynął zaplanowany czas")
+            return
+        }
+        if (session.accept(reading, now)) {
+            _uiState.update { it.copy(recorder = it.recorder.copy(count = session.count,
+                remainingSeconds = session.remainingSeconds(now))) }
+        }
+        if (session.full) finishRecording("Osiągnięto limit próbek")
+    }
+
+    private fun updateRecorderClock() {
+        val session = recording ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (session.expired(now)) finishRecording("Upłynął zaplanowany czas")
+        else _uiState.update { it.copy(recorder = it.recorder.copy(remainingSeconds = session.remainingSeconds(now))) }
+    }
+
+    fun stopRecording() = finishRecording("Zatrzymano ręcznie")
+
+    private fun finishRecording(reason: String) {
+        val session = recording ?: return
+        recording = null
+        val readings = session.snapshot()
+        if (readings.isEmpty()) {
+            _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.EMPTY,
+                remainingSeconds = 0, reason = reason), notice = "Rejestrator: nie odebrano żadnych próbek.") }
+            return
+        }
+        pendingRecording = readings
+        _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.WAITING_SAVE,
+            remainingSeconds = 0, count = readings.size, reason = reason)) }
+        savePendingRecording()
+    }
+
+    fun retryRecordingSave() {
+        if (_uiState.value.recorder.phase == RecorderPhase.ERROR && pendingRecording != null) {
+            _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.WAITING_SAVE)) }
+            savePendingRecording()
+        }
+    }
+
+    private fun savePendingRecording() {
+        val pending = pendingRecording ?: return
+        if (_uiState.value.saving || _uiState.value.recorder.phase != RecorderPhase.WAITING_SAVE) return
+        save(RecordKind.AUTO_SERIES, pending, automatic = true)
     }
 
     private fun refreshArchive() {
@@ -235,22 +369,26 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         save(RecordKind.SERIES, capture.toList())
     }
 
-    private fun save(kind: RecordKind, readings: List<Ut61dReading>) {
+    private fun save(kind: RecordKind, readings: List<Ut61dReading>, automatic: Boolean = false) {
         if (_uiState.value.saving) return
-        _uiState.update { it.copy(saving = true) }
+        _uiState.update { it.copy(saving = true, recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVING) else it.recorder) }
         viewModelScope.launch {
             try {
                 val records = withContext(Dispatchers.IO) {
                     measurementStore.save(kind, readings)
                     measurementStore.list()
                 }
-                _uiState.update { it.copy(savedRecords = records, notice = "Zapisano ${readings.size} pomiar(y/ów) w archiwum.") }
+                if (automatic) pendingRecording = null
+                _uiState.update { it.copy(savedRecords = records, notice = "Zapisano ${readings.size} pomiar(y/ów) w archiwum.",
+                    recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVED) else it.recorder) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(notice = "Nie udało się zapisać danych: ${e.message}") }
+                _uiState.update { it.copy(notice = "Nie udało się zapisać danych: ${e.message}",
+                    recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.ERROR) else it.recorder) }
             } finally {
                 _uiState.update { it.copy(saving = false) }
+                if (!automatic) savePendingRecording()
             }
         }
     }
@@ -335,6 +473,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         usbSerialManager.close()
+        tone?.release()
+        tone = null
         super.onCleared()
     }
 }

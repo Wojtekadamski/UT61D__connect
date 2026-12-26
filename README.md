@@ -13,6 +13,8 @@ Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61
 | Pomiar na żywo | Odczyt wartości, jednostki, AC/DC oraz flag AUTO, HOLD, MIN/MAX, REL i baterii. |
 | Tryby miernika | Napięcie AC/DC, prąd, rezystancja, częstotliwość, wypełnienie, pojemność, temperatura, dioda, ciągłość i NCV. Dostępne tryby zależą od miernika. |
 | Wykres | Automatyczne skalowanie osi, czas na osi X, widok pełnoekranowy i niezależna pauza widoku. |
+| Alarmy progowe | Opcjonalny dolny/górny próg, informacja wizualna, dźwięk i wibracja przy przekroczeniu. |
+| Rejestrator automatyczny | Rejestracja na czas 10 s–4 h, interwał 1–60 s, automatyczny zapis do archiwum. |
 | Statystyki | MIN i MAX bieżącej jednorodnej serii, średnia ostatnich 100 ramek i licznik odebranych pomiarów. |
 | Pauza pomiarów | Wstrzymanie odpytywania miernika i rejestracji bez odłączania USB. |
 | Snapshot | Zapis pojedynczego odczytu z datą, godziną, jednostką i flagami. |
@@ -123,6 +125,12 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 - Oś X przedstawia czas, oś Y wartość w jednostce miernika. Zmiana trybu lub jednostki rozpoczyna nową jednorodną serię dla statystyk i wykresu na żywo.
 - OL oraz dłuższe przerwy w danych pozostawiają przerwę w linii.
 - **Pauza / Wznów** zatrzymuje lub wznawia rzeczywiste odpytywanie miernika. Pauza widoku wykresu nie przerywa rejestracji.
+
+### Alarmy i automatyczny rejestrator
+
+- **Alarm progowy**: po połączeniu miernika wybierz dolny lub górny próg (albo oba), w bieżącej jednostce i trybie AC/DC. Możesz włączyć dźwięk i wibrację. Przekroczenie jest oznaczane kolorem i sygnalizowane raz przy wejściu w daną strefę; powrót do zakresu umożliwia kolejny alarm. Zmiana jednostki/trybu, brak świeżego odczytu i HOLD wstrzymują ocenę. Jest to alarm pomocniczy, nie zabezpieczenie elektryczne.
+- **Rejestrator**: wybierz czas sesji od 10 s do 4 h oraz odstęp między zapisywanymi próbkami 1–60 s. Program zapisuje wyłącznie odebrane ramki, nie tworzy brakujących próbek. Po upływie czasu, ręcznym zakończeniu lub rozłączeniu USB zapis trafia automatycznie do **Zapisane** jako „Rejestracja automatyczna” (CSV/PNG jak zwykła seria).
+- Rejestrator jest niezależny od bufora ręcznego. Pauza pomiarów zatrzymuje odbiór próbek, lecz zaplanowany czas sesji nadal płynie. Ekran pozostaje włączony podczas aktywnej sesji. Pozostaw aplikację otwartą: nie jest to usługa działająca w tle, a dane niedokończonej sesji są w pamięci. Przy błędzie zapisu użyj **Ponów zapis**, zanim zamkniesz aplikację.
 
 ### Zapis i eksport
 

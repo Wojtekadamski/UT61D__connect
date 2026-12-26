@@ -51,7 +51,9 @@ fun MeasurementChartView(
     onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
     archived: Boolean = false,
-    maxSamples: Int = MeasurementChart.MAX_SAMPLES
+    maxSamples: Int = MeasurementChart.MAX_SAMPLES,
+    automationStatus: String? = null,
+    automationAlarm: Boolean = false
 ) {
     val chart = remember(readings, maxSamples) { MeasurementChart.from(readings, maxSamples) }
     val last = readings.firstOrNull()
@@ -63,7 +65,7 @@ fun MeasurementChartView(
         tonalElevation = 1.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = needsScrollableChart(maxHeight.value, LocalDensity.current.fontScale)
+            val scrollable = needsScrollableChart(maxHeight.value - if (automationStatus.isNullOrBlank()) 0f else 24f, LocalDensity.current.fontScale)
             Column(
                 modifier = (if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     else Modifier.fillMaxSize()).padding(10.dp),
@@ -95,6 +97,10 @@ fun MeasurementChartView(
                         textAlign = androidx.compose.ui.text.style.TextAlign.End,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                if (!automationStatus.isNullOrBlank()) {
+                    Text(automationStatus, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = if (automationAlarm) colorScheme.error else colorScheme.primary)
                 }
                 if (!archived) Row(
                     Modifier.fillMaxWidth(),

@@ -1,6 +1,6 @@
 package com.wadamski.ut61dconnect.model
 
-enum class RecordKind { SNAPSHOT, SERIES }
+enum class RecordKind { SNAPSHOT, SERIES, AUTO_SERIES }
 
 data class SavedMeasurementSummary(
     val id: String,
@@ -12,7 +12,11 @@ data class SavedMeasurementSummary(
     val lastTime: Long,
     val lastValue: String
 ) {
-    val title: String get() = if (kind == RecordKind.SNAPSHOT) "Snapshot" else "Seria pomiarów"
+    val title: String get() = when (kind) {
+        RecordKind.SNAPSHOT -> "Snapshot"
+        RecordKind.SERIES -> "Seria pomiarów"
+        RecordKind.AUTO_SERIES -> "Rejestracja automatyczna"
+    }
 }
 
 data class SavedMeasurement(val summary: SavedMeasurementSummary, val readings: List<Ut61dReading>) {

@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,12 +70,17 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.wadamski.ut61dconnect.usb.UsbSerialManager
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
+import com.wadamski.ut61dconnect.model.AlarmStatus
 import com.wadamski.ut61dconnect.model.usesCompactDashboard
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.ui.components.MultimeterDisplay
 import com.wadamski.ut61dconnect.ui.components.MeasurementChartView
 import com.wadamski.ut61dconnect.ui.components.CaptureToolbar
+import com.wadamski.ut61dconnect.ui.components.MeasurementToolsBar
+import com.wadamski.ut61dconnect.ui.components.AlarmSetupDialog
+import com.wadamski.ut61dconnect.ui.components.RecorderSetupDialog
+import com.wadamski.ut61dconnect.ui.components.formatRemaining
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementDialog
 import java.text.SimpleDateFormat
@@ -96,6 +102,23 @@ fun Ut61dScreen(
     var frozenChart by remember { mutableStateOf<List<Ut61dReading>?>(null) }
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
     var resetConfirmation by remember { mutableStateOf(false) }
+    var showAlarm by rememberSaveable { mutableStateOf(false) }
+    var showRecorder by rememberSaveable { mutableStateOf(false) }
+    val screenView = LocalView.current
+    DisposableEffect(screenView, uiState.recorder.active) {
+        val previous = screenView.keepScreenOn
+        if (uiState.recorder.active) screenView.keepScreenOn = true
+        onDispose { screenView.keepScreenOn = previous }
+    }
+    val automationStatus = listOfNotNull(
+        if (uiState.alarmRule != null) when (uiState.alarmStatus) {
+            AlarmStatus.BELOW -> "Alarm ↓"
+            AlarmStatus.ABOVE -> "Alarm ↑"
+            AlarmStatus.NORMAL -> "Alarm OK"
+            else -> "Alarm wstrz."
+        } else null,
+        if (uiState.recorder.active) "REC " + formatRemaining(uiState.recorder.remainingSeconds) else null
+    ).joinToString(" • ").takeIf { it.isNotBlank() }
     var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngSegment by rememberSaveable { mutableIntStateOf(0) }
@@ -185,13 +208,15 @@ fun Ut61dScreen(
                     Column {
                         Text("UNI-T UT61D+ Connect", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = when {
+                            text = automationStatus ?: when {
                                 uiState.measurementPaused -> "Status: Pauza pomiarów"
                                 uiState.isConnected -> "Status: Połączono"
                                 else -> "Status: Rozłączono"
                             },
                             fontSize = 12.sp,
-                            color = if (uiState.isConnected) Color(0xFF00E676) else Color.LightGray
+                            color = if (uiState.alarmStatus.outside) Color(0xFFFF5252) else if (uiState.isConnected) Color(0xFF00E676) else Color.LightGray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -272,6 +297,13 @@ fun Ut61dScreen(
                     onSnapshot = viewModel::saveSnapshot,
                     onSaveSeries = viewModel::saveSeries
                 )
+                MeasurementToolsBar(
+                    alarm = uiState.alarmRule,
+                    alarmStatus = uiState.alarmStatus,
+                    recorder = uiState.recorder,
+                    onAlarm = { showAlarm = true },
+                    onRecorder = { showRecorder = true }
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -331,7 +363,9 @@ fun Ut61dScreen(
                             expanded = false,
                             onTogglePause = toggleChartPause,
                             onToggleExpand = { chartExpanded = true },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            automationStatus = automationStatus,
+                            automationAlarm = uiState.alarmStatus.outside
                         )
                         2 -> RawConsoleSection(
                             logs = uiState.logs,
@@ -348,6 +382,22 @@ fun Ut61dScreen(
                 }
             }
         }
+    }
+
+    if (showAlarm) {
+        AlarmSetupDialog(
+            reading = uiState.latestReading?.takeIf { uiState.isConnected && !uiState.measurementPaused },
+            rule = uiState.alarmRule,
+            status = uiState.alarmStatus,
+            onArm = viewModel::armAlarm,
+            onDisable = viewModel::disableAlarm,
+            onDismiss = { showAlarm = false }
+        )
+    }
+    if (showRecorder) {
+        RecorderSetupDialog(uiState.recorder, uiState.isConnected, uiState.measurementPaused,
+            onStart = viewModel::startRecording, onStop = viewModel::stopRecording,
+            onRetry = viewModel::retryRecordingSave, onDismiss = { showRecorder = false })
     }
 
     if (resetConfirmation) {
@@ -381,7 +431,9 @@ fun Ut61dScreen(
                 expanded = true,
                 onTogglePause = toggleChartPause,
                 onToggleExpand = { chartExpanded = false },
-                modifier = Modifier.fillMaxSize().padding(8.dp)
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+                automationStatus = automationStatus,
+                automationAlarm = uiState.alarmStatus.outside
             )
         }
     }
