@@ -72,7 +72,8 @@ fun formatRemaining(seconds: Int): String =
 
 fun recorderLabel(status: RecorderStatus): String = when (status.phase) {
     RecorderPhase.IDLE -> "Gotowy do rejestracji"
-    RecorderPhase.ACTIVE -> "REC • " + formatRemaining(status.remainingSeconds) + " • " + status.count + " próbek"
+    RecorderPhase.ACTIVE -> "REC • " + formatRemaining(status.remainingSeconds) + " • " + status.count + " próbek" +
+        if (status.checkpointError) " • błąd dziennika" else " • utrwalono " + status.checkpointed
     RecorderPhase.WAITING_SAVE -> "Oczekiwanie na zapis • " + status.count + " próbek"
     RecorderPhase.SAVING -> "Zapisywanie " + status.count + " próbek…"
     RecorderPhase.SAVED -> "Zapisano automatycznie " + status.count + " próbek"
@@ -211,6 +212,7 @@ fun RecorderSetupDialog(
                 Text(recorderLabel(status), fontWeight = FontWeight.Bold,
                     color = if (status.phase == RecorderPhase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 if (status.reason.isNotBlank()) Text(status.reason, style = MaterialTheme.typography.bodySmall)
+                if (status.checkpointError) Text("Błąd dziennika: zapisz pomiary przed zamknięciem aplikacji.", color = MaterialTheme.colorScheme.error)
                 if (status.active) {
                     LinearProgressIndicator(
                         progress = { 1f - status.remainingSeconds.toFloat() / status.config.durationSeconds },

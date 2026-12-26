@@ -57,6 +57,8 @@ import com.wadamski.ut61dconnect.storage.MeasurementPng
 import com.wadamski.ut61dconnect.model.MeasurementChart
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -107,6 +109,13 @@ data class Ut61dUiState(
     val recorder: RecorderStatus = RecorderStatus()
 )
 
+private sealed interface CheckpointCommand {
+    data class Start(val id: String): CheckpointCommand
+    data class Append(val id: String, val reading: Ut61dReading): CheckpointCommand
+    data class Discard(val id: String): CheckpointCommand
+    data class Barrier(val id: String, val done: CompletableDeferred<Unit>): CheckpointCommand
+}
+
 class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     private val usbSerialManager = UsbSerialManager(application.applicationContext)
@@ -114,6 +123,10 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     // Access only from the ViewModel's main coroutine. A save takes an immutable copy.
     private val capture = ArrayList<Ut61dReading>()
     private var openJob: Job? = null
+    private val checkpointQueue = Channel<CheckpointCommand>(Channel.UNLIMITED)
+    private var recoveryChecking = true
+    private var recordingId: String? = null
+    private var pendingRecordingId: String? = null
     private var recording: TimedRecording? = null
     private var pendingRecording: List<Ut61dReading>? = null
     private var tone: ToneGenerator? = null
@@ -130,7 +143,20 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         scanDevices()
-        refreshArchive()
+        viewModelScope.launch {
+            val result = try { withContext(Dispatchers.IO) { measurementStore.recoverCheckpoints() } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { MeasurementStore.RecoveryResult(0,0,1) }
+            recoveryChecking = false
+            if (result.recovered > 0 || result.failed > 0) _uiState.update { state ->
+                state.copy(notice = buildString {
+                    if (result.recovered > 0) append("Odzyskano ${result.recovered} przerwanych rejestracji (${result.samples} próbek). ")
+                    if (result.failed > 0) append("Nie wszystkie dzienniki udało się odczytać; pozostawiono je w pamięci.")
+                }.trim())
+            }
+            refreshArchive()
+        }
+        viewModelScope.launch { processCheckpoints() }
         viewModelScope.launch {
             while (isActive) {
                 delay(500)
@@ -585,13 +611,50 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun processCheckpoints() {
+        val failed = mutableSetOf<String>()
+        fun current(id: String) = recordingId == id || pendingRecordingId == id
+        fun failure(id: String) {
+            failed.add(id)
+            if (current(id)) _uiState.update { it.copy(
+                recorder = it.recorder.copy(checkpointError = true),
+                notice = "Nie udało się utrwalić dziennika. Rejestracja trwa w pamięci; zapisz przed zamknięciem.") }
+        }
+        for (command in checkpointQueue) {
+            when (command) {
+                is CheckpointCommand.Start -> try {
+                    withContext(Dispatchers.IO) { measurementStore.beginCheckpoint(command.id) }
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { failure(command.id) }
+                is CheckpointCommand.Append -> {
+                    if (command.id !in failed) try {
+                        withContext(Dispatchers.IO) { measurementStore.appendCheckpoint(command.id,command.reading) }
+                        if (current(command.id)) _uiState.update { it.copy(recorder = it.recorder.copy(checkpointed = it.recorder.checkpointed+1)) }
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) { failure(command.id) }
+                }
+                is CheckpointCommand.Discard -> {
+                    try { withContext(Dispatchers.IO) { measurementStore.discardEmptyCheckpoint(command.id) } }
+                    catch (e: CancellationException) { throw e } catch (_: Exception) { /* journal recovered on next launch */ }
+                    failed.remove(command.id)
+                }
+                is CheckpointCommand.Barrier -> { failed.remove(command.id); command.done.complete(Unit) }
+            }
+        }
+    }
+
     fun startRecording(config: RecorderConfig) {
         val state = _uiState.value
+        if (recoveryChecking) {
+            _uiState.update { it.copy(notice = "Trwa sprawdzanie przerwanych rejestracji.") }
+            return
+        }
         if (!state.isConnected || state.measurementPaused || recording != null || pendingRecording != null) {
             _uiState.update { it.copy(notice = "Połącz miernik, wznów pomiary i zakończ poprzedni zapis.") }
             return
         }
         triggeredRule = null
+        val id = UUID.randomUUID().toString()
+        recordingId = id
+        checkpointQueue.trySend(CheckpointCommand.Start(id))
         recording = TimedRecording(config, SystemClock.elapsedRealtime(), MeasurementStore.MAX_CAPTURE)
         _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds)) }
     }
@@ -604,6 +667,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (session.accept(reading, now)) {
+            recordingId?.let { checkpointQueue.trySend(CheckpointCommand.Append(it, reading)) }
             _uiState.update { it.copy(recorder = it.recorder.copy(count = session.count,
                 remainingSeconds = session.remainingSeconds(now))) }
         }
@@ -621,15 +685,19 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun finishRecording(reason: String) {
         val session = recording ?: return
+        val id = recordingId ?: return
+        recordingId = null
         recording = null
         triggeredRule = null
         val readings = session.snapshot()
         if (readings.isEmpty()) {
+            checkpointQueue.trySend(CheckpointCommand.Discard(id))
             _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.EMPTY,
                 remainingSeconds = 0, reason = reason), notice = "Rejestrator: nie odebrano żadnych próbek.") }
             return
         }
         pendingRecording = readings
+        pendingRecordingId = id
         _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.WAITING_SAVE,
             remainingSeconds = 0, count = readings.size, reason = reason)) }
         savePendingRecording()
@@ -667,15 +735,22 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun save(kind: RecordKind, readings: List<Ut61dReading>, automatic: Boolean = false, autoSnapshot: Boolean = false) {
         if (_uiState.value.saving) return
+        val automaticId = if (automatic) pendingRecordingId ?: return else null
         _uiState.update { it.copy(saving = true, recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVING) else it.recorder,
             autoCapture = if (autoSnapshot) it.autoCapture.copy(phase = AutoCapturePhase.SAVING) else it.autoCapture) }
         viewModelScope.launch {
             try {
+                if (automaticId != null) {
+                    val barrier = CompletableDeferred<Unit>()
+                    checkpointQueue.send(CheckpointCommand.Barrier(automaticId,barrier))
+                    barrier.await()
+                }
                 val records = withContext(Dispatchers.IO) {
-                    measurementStore.save(kind, readings)
+                    if (automaticId != null) measurementStore.finishCheckpoint(automaticId,readings)
+                    else measurementStore.save(kind, readings)
                     measurementStore.list()
                 }
-                if (automatic) pendingRecording = null
+                if (automatic) { pendingRecording = null; pendingRecordingId = null }
                 if (autoSnapshot) pendingAutoSnapshot = null
                 _uiState.update { it.copy(savedRecords = records, notice = "Zapisano ${readings.size} pomiar(y/ów) w archiwum.",
                     recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVED) else it.recorder,
@@ -860,6 +935,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeNotice() = _uiState.update { it.copy(notice = null) }
 
     override fun onCleared() {
+        checkpointQueue.close()
         usbSerialManager.close()
         tone?.release()
         tone = null

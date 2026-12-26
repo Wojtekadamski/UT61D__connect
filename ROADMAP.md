@@ -65,13 +65,14 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Wyszukiwanie, sortowanie, edycja opisów i eksport JSON
 - [x] Weryfikacja CI i wydanie 1.9
 - [x] Weryfikacja CI i wydanie 1.9.1
-- [ ] Weryfikacja CI i wydanie 1.9.2
+- [x] Weryfikacja CI i wydanie 1.9.2
 - [ ] Próba archiwum i znaczników na urządzeniu
 
 ## 2.0 — Niezawodny rejestrator laboratoryjny
 
 - [ ] Rejestracja długotrwała jako usługa pierwszoplanowa z widocznym powiadomieniem i kontrolą zakończenia
-- [ ] Zapis przyrostowy/checkpointy, odzyskanie niepełnej sesji po błędzie, limity pamięci
+- [x] Zapis przyrostowy/checkpointy, odzyskanie niepełnej sesji po błędzie, limity pamięci; trwały ID zapobiega duplikatom
+- [ ] Weryfikacja CI i wydanie 2.0
 - [ ] Kontrola utraconych ramek, przerw, stanu USB i bezpieczne ponowne połączenie
 - [ ] Test długotrwałej sesji, odłączenia, rotacji, restartu i niskiego poziomu pamięci
 

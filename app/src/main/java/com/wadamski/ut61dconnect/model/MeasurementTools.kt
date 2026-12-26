@@ -155,7 +155,9 @@ data class RecorderStatus(
     val config: RecorderConfig = RecorderConfig(600, 1),
     val remainingSeconds: Int = 0,
     val count: Int = 0,
-    val reason: String = ""
+    val reason: String = "",
+    val checkpointed: Int = 0,
+    val checkpointError: Boolean = false
 ) {
     val active: Boolean get() = phase == RecorderPhase.ACTIVE
     val pending: Boolean get() = phase in setOf(RecorderPhase.WAITING_SAVE, RecorderPhase.SAVING, RecorderPhase.ERROR)

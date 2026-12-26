@@ -25,6 +25,7 @@ class MeasurementStore(private val directory: File) {
     companion object {
         const val MAX_CAPTURE = 20_000
         const val MAX_PHOTO_BYTES = 4 * 1024 * 1024
+        private const val CHECKPOINT_EXT = ".pending-recording"
         private const val EXTENSION = ".ut61"
     }
 
@@ -34,17 +35,22 @@ class MeasurementStore(private val directory: File) {
     }
 
     @Synchronized
-    fun save(kind: RecordKind, readings: List<Ut61dReading>): SavedMeasurementSummary {
+    fun save(kind: RecordKind, readings: List<Ut61dReading>): SavedMeasurementSummary =
+        saveWithId(UUID.randomUUID().toString(), kind, readings, recovered = false)
+
+    private fun saveWithId(id: String, kind: RecordKind, readings: List<Ut61dReading>, recovered: Boolean): SavedMeasurementSummary {
         require(readings.isNotEmpty())
         require(readings.size <= MAX_CAPTURE)
         require(kind != RecordKind.SNAPSHOT || readings.size == 1)
         if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) throw IOException("Nie można utworzyć archiwum.")
         val summary = SavedMeasurementSummary(
-            UUID.randomUUID().toString(), kind, System.currentTimeMillis(), readings.size,
+            id, kind, System.currentTimeMillis(), readings.size,
             readings.map { it.unit }.distinct(), readings.first().timestamp, readings.last().timestamp,
-            readings.last().formattedValue + " " + readings.last().unit
+            readings.last().formattedValue + " " + readings.last().unit,
+            recovered = recovered
         )
         val target = file(summary.id)
+        require(!target.exists()) { "Identyfikator zapisu już istnieje." }
         val temporary = File(directory, ".${summary.id}.tmp")
         try {
             FileOutputStream(temporary).use { output ->
@@ -84,8 +90,97 @@ class MeasurementStore(private val directory: File) {
         if (deleted) {
             detailsFile(id).delete()
             photoFile(id).delete()
+            checkpointFile(id).delete()
         }
         return deleted
+    }
+
+    data class RecoveryResult(val recovered: Int, val samples: Int, val failed: Int)
+
+    private fun checkpointFile(id: String) = File(directory, file(id).name + CHECKPOINT_EXT)
+
+    /** One append-only private journal per active recording. Each sample is flushed to disk. */
+    @Synchronized
+    fun beginCheckpoint(id: String) {
+        if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) throw IOException("Nie można utworzyć archiwum.")
+        val target = checkpointFile(id)
+        require(!target.exists() && !file(id).exists())
+        val tmp = File(directory, ".$id.checkpoint.tmp")
+        try {
+            FileOutputStream(tmp).use { output ->
+                val header = JSONObject().put("schema",1).put("id",id).put("startedAt",System.currentTimeMillis())
+                output.write((header.toString()+"\n").toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            if (!tmp.renameTo(target)) throw IOException("Nie udało się rozpocząć dziennika.")
+        } finally { tmp.delete() }
+    }
+
+    @Synchronized
+    fun appendCheckpoint(id: String, reading: Ut61dReading) {
+        val target = checkpointFile(id)
+        if (!target.isFile) throw IOException("Brak dziennika rejestracji.")
+        FileOutputStream(target,true).use { output ->
+            output.write((readingJson(reading).toString()+"\n").toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+    }
+
+    @Synchronized
+    fun discardEmptyCheckpoint(id: String) {
+        val target = checkpointFile(id)
+        if (target.exists() && !target.delete()) throw IOException("Nie można usunąć pustego dziennika.")
+    }
+
+    /** Stable id means an interrupted finalization is idempotent on restart. */
+    @Synchronized
+    fun finishCheckpoint(id: String, readings: List<Ut61dReading>): SavedMeasurementSummary {
+        val summary = if (file(id).exists()) {
+            val existing = load(id)
+            require(existing.summary.kind == RecordKind.AUTO_SERIES && existing.readings == readings)
+            existing.summary
+        } else saveWithId(id,RecordKind.AUTO_SERIES,readings,recovered=false)
+        checkpointFile(id).delete()
+        return summary
+    }
+
+    /** Recover the readable prefix if the final write was torn. Unreadable journals
+     * are retained rather than deleted, and a completed archive is not duplicated. */
+    @Synchronized
+    fun recoverCheckpoints(): RecoveryResult {
+        var recovered = 0
+        var sampleCount = 0
+        var failed = 0
+        directory.listFiles()?.filter { it.isFile && it.name.endsWith(EXTENSION + CHECKPOINT_EXT) }?.forEach { pending ->
+            try {
+                val id = pending.name.removeSuffix(EXTENSION + CHECKPOINT_EXT)
+                if (file(id).exists()) {
+                    load(id) // Only remove journal if the archived record is readable.
+                    if (!pending.delete()) failed++
+                } else {
+                    val samples = ArrayList<Ut61dReading>()
+                    var invalid = false
+                    pending.bufferedReader(Charsets.UTF_8).use { reader ->
+                        val header = JSONObject(reader.readLine())
+                        require(header.getInt("schema") == 1 && header.getString("id") == id)
+                        while (samples.size < MAX_CAPTURE) {
+                            val line = reader.readLine() ?: break
+                            val reading = runCatching { readReading(JSONObject(line)) }.getOrNull()
+                            if (reading == null) { invalid = true; break }
+                            samples.add(reading)
+                        }
+                    }
+                    if (samples.isNotEmpty()) {
+                        saveWithId(id,RecordKind.AUTO_SERIES,samples,recovered=true)
+                        recovered++; sampleCount += samples.size
+                        if (!pending.delete()) failed++
+                    } else if (invalid) {
+                        failed++ // Keep a damaged journal that has no readable samples.
+                    } else if (!pending.delete()) failed++
+                }
+            } catch (_: Exception) { failed++ }
+        }
+        return RecoveryResult(recovered,sampleCount,failed)
     }
 
     private fun photoFile(id: String): File = File(directory, file(id).name + ".photo.jpg")
@@ -197,6 +292,7 @@ class MeasurementStore(private val directory: File) {
         put("count", s.count); put("units", JSONArray(s.units)); put("firstTime", s.firstTime)
         put("lastTime", s.lastTime); put("lastValue", s.lastValue)
         put("hasPhoto", s.photoRevision != null)
+        put("recovered", s.recovered)
     }
 
     private fun readSummary(j: JSONObject): SavedMeasurementSummary {
@@ -204,7 +300,7 @@ class MeasurementStore(private val directory: File) {
         val units = j.getJSONArray("units")
         return SavedMeasurementSummary(j.getString("id"), RecordKind.valueOf(j.getString("kind")),
             j.getLong("savedAt"), j.getInt("count"), (0 until units.length()).map { units.getString(it) },
-            j.getLong("firstTime"), j.getLong("lastTime"), j.getString("lastValue"))
+            j.getLong("firstTime"), j.getLong("lastTime"), j.getString("lastValue"), recovered = j.optBoolean("recovered",false))
     }
 
     private fun readingJson(r: Ut61dReading) = JSONObject().apply {

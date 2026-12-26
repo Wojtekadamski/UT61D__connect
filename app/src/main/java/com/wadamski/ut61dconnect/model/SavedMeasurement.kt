@@ -12,12 +12,13 @@ data class SavedMeasurementSummary(
     val lastTime: Long,
     val lastValue: String,
     val details: SessionDetails = SessionDetails(),
-    val photoRevision: Long? = null
+    val photoRevision: Long? = null,
+    val recovered: Boolean = false
 ) {
     val title: String get() = when (kind) {
         RecordKind.SNAPSHOT -> "Snapshot"
         RecordKind.SERIES -> "Seria pomiarów"
-        RecordKind.AUTO_SERIES -> "Rejestracja automatyczna"
+        RecordKind.AUTO_SERIES -> if (recovered) "Odzyskana rejestracja" else "Rejestracja automatyczna"
     }
 }
 
