@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - 'app/**'
+      - 'scripts/release_metadata.py'
       - 'gradle/**'
       - 'gradlew'
       - 'gradlew.bat'
@@ -53,28 +54,35 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-      - name: Run unit tests and assemble installable APK
+      - name: Run unit tests and assemble release APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Prepare download and verify signature
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/UT61D-Connect.apk
-          "${ANDROID_HOME}/build-tools/37.0.0/apksigner" verify --verbose dist/UT61D-Connect.apk
-          (cd dist && sha256sum UT61D-Connect.apk > UT61D-Connect.apk.sha256)
-      - name: Verify launcher icon in packaged APK
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Sign release APK using dedicated key
+        env:
+          ANDROID_RELEASE_KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+          ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
         shell: bash
         run: |
-          "${ANDROID_HOME}/build-tools/37.0.0/aapt2" dump badging dist/UT61D-Connect.apk
-          python3 - <<'PY'
-          from zipfile import ZipFile
-          with ZipFile("dist/UT61D-Connect.apk") as apk:
-              names = set(apk.namelist())
-              for name in ("ut61d_launcher", "ut61d_launcher_round"):
-                  for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
-                      assert f"res/mipmap-{density}-v4/{name}.png" in names, (density, name)
-          PY
+          if [ -z "$ANDROID_RELEASE_KEYSTORE" ] || [ -z "$ANDROID_RELEASE_PASSWORD" ]; then
+            echo "::error::Configure ANDROID_RELEASE_KEYSTORE and ANDROID_RELEASE_PASSWORD in GitHub Actions secrets before publishing. See README."
+            exit 1
+          fi
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/ut61d-release.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE" | base64 --decode > "$KEYSTORE"
+          mkdir -p dist
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
+            --ks "$KEYSTORE" --ks-key-alias ut61d \
+            --ks-pass env:ANDROID_RELEASE_PASSWORD --key-pass env:ANDROID_RELEASE_PASSWORD \
+            --out dist/UT61D-Connect.apk app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Verify signature, version and launcher icons
+        run: |
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs dist/UT61D-Connect.apk | tee "$RUNNER_TEMP/signature.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging dist/UT61D-Connect.apk | tee "$RUNNER_TEMP/badging.txt"
+          python3 scripts/release_metadata.py dist/UT61D-Connect.apk "$RUNNER_TEMP/badging.txt" "$RUNNER_TEMP/signature.txt" dist/update.json
+          (cd dist && sha256sum UT61D-Connect.apk > UT61D-Connect.apk.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: UT61D-Connect-APK
@@ -91,17 +99,37 @@ jobs:
         with:
           name: UT61D-Connect-APK
           path: dist
-      - name: Publish APK to GitHub Releases
+      - name: Publish stable release and update metadata
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          TAG="apk-${GITHUB_SHA:0:8}"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release already exists; keeping published assets immutable."
-            exit 0
+          VERSION="$(jq -er .versionName dist/update.json)"
+          TAG="v$VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish > "$RUNNER_TEMP/existing.json" 2>/dev/null; then
+            if [ "$(jq -r .targetCommitish "$RUNNER_TEMP/existing.json")" = "$GITHUB_SHA" ]; then
+              echo "Release already published; keeping its assets immutable."
+              exit 0
+            fi
+            echo "::error::Version already published from a different commit. Increment versionName and versionCode."
+            exit 1
+          fi
+          gh release view --repo "$GITHUB_REPOSITORY" --json tagName,assets > "$RUNNER_TEMP/latest.json"
+          PREVIOUS_TAG="$(jq -r '.tagName' "$RUNNER_TEMP/latest.json")"
+          if jq -e '.assets | any(.name == "update.json")' "$RUNNER_TEMP/latest.json" > /dev/null; then
+            mkdir -p "$RUNNER_TEMP/previous"
+            gh release download "$PREVIOUS_TAG" --repo "$GITHUB_REPOSITORY" --pattern update.json --dir "$RUNNER_TEMP/previous"
+            if [ "$(jq -r .signerSha256 "$RUNNER_TEMP/previous/update.json")" != "$(jq -r .signerSha256 dist/update.json)" ]; then
+              echo "::error::Signing certificate changed. Refusing incompatible release."
+              exit 1
+            fi
+            if [ "$(jq -r .versionCode dist/update.json)" -le "$(jq -r .versionCode "$RUNNER_TEMP/previous/update.json")" ]; then
+              echo "::error::versionCode must increase."
+              exit 1
+            fi
           fi
           gh release create "$TAG" \
-            dist/UT61D-Connect.apk dist/UT61D-Connect.apk.sha256 \
+            dist/UT61D-Connect.apk dist/UT61D-Connect.apk.sha256 dist/update.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "UT61D+ Connect • APK ${GITHUB_SHA:0:8}" \
-            --notes "Testowy APK Android z kompilacji GitHub Actions (podpis debug). Pobierz UT61D-Connect.apk na urządzenie. APK podpisany innym kluczem nie zaktualizuje istniejącej instalacji; przed ewentualnym odinstalowaniem wyeksportuj archiwum do CSV."
+            --title "UT61D+ Connect $VERSION" \
+            --notes "Wydanie Android: APK podpisany stałym kluczem wydawniczym. Aplikacja sprawdza aktualizacje w GitHub Releases. Instalacje z wcześniejszych kompilacji debug wymagają jednorazowego przejścia na podpis wydawniczy; przed odinstalowaniem wyeksportuj pomiary do CSV."

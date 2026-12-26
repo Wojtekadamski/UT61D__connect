@@ -22,6 +22,7 @@ Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61
 | Diagnostyka | Konsola USB RAW z raportami HID, ramkami UART i wynikami wysyłania. |
 | Samouczek | Ekran powitalny z instrukcją krok po kroku, możliwość ukrycia i ponownego otwarcia. |
 | Ustawienia | Motyw systemowy, jasny lub ciemny; cztery skale czcionki i ustawienie samouczka. |
+| Aktualizacje | Automatyczne sprawdzanie wydań w GitHub; pobieranie i weryfikacja APK, instalacja za zgodą użytkownika. |
 
 ## Zgodność sprzętowa
 
@@ -37,7 +38,25 @@ Działanie odczytu napięcia DC na baterii zostało potwierdzone na rzeczywistym
 **[Najnowsze wydanie APK](https://github.com/Wojtekadamski/UT61D__connect/releases/latest)**
 Po poprawnym zakończeniu automatycznej kompilacji na GitHub Actions wydanie zawiera instalowalny `UT61D-Connect.apk` oraz plik sumy kontrolnej SHA-256. Pobierz APK na telefon lub tablet z Androidem i otwórz go w systemowym instalatorze; może być potrzebne zezwolenie na instalację aplikacji z wybranego źródła.
 
-APK jest wersją testową z podpisem debug, nie wydaniem Google Play. Podpis może być inny niż w aplikacji zainstalowanej z Android Studio lub poprzedniej kompilacji CI. Android w takim przypadku nie pozwoli na aktualizację w miejscu. Przed ewentualnym odinstalowaniem **wyeksportuj ważne zapisane pomiary do CSV**, ponieważ odinstalowanie usuwa prywatne archiwum.
+Od wydania 1.4 APK jest podpisywany stałym kluczem wydawniczym. Starsze wydania GitHub i kompilacje debug z Android Studio mogą mieć inny certyfikat, dlatego pierwsze przejście na wydanie 1.4 może wymagać odinstalowania aplikacji. Najpierw **wyeksportuj ważne zapisane pomiary do CSV**, ponieważ odinstalowanie usuwa prywatne archiwum. Kolejne wydania podpisane tym samym kluczem powinny aktualizować się bez usuwania danych.
+
+### Aktualizacje w aplikacji
+
+Po uruchomieniu aplikacja sprawdza metadane `update.json` najnowszego wydania przez HTTPS; ręczne sprawdzenie jest również dostępne w **Ustawienia → Sprawdź aktualizacje**. Jeśli istnieje nowsza zgodna wersja, wybierz **Pobierz**, a następnie **Zainstaluj**. Aplikacja porównuje rozmiar, SHA-256, kod wersji, identyfikator pakietu i certyfikat APK. Android wymaga potwierdzenia instalacji; jeśli poprosi o zezwolenie z tego źródła, włącz je i wróć do okna aktualizacji. Zapisz bieżącą serię przed instalacją, ponieważ proces aplikacji zostanie zamknięty.
+
+### Podpisywanie wydań (jednorazowa konfiguracja dla właściciela repozytorium)
+
+Wygeneruj dedykowany klucz PKCS12 poza repozytorium, z aliasem `ut61d`, np. używając `keytool` z JDK 21:
+
+```powershell
+& "$env:ProgramFiles\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\ut61d-release.p12" -storetype PKCS12 -alias ut61d -keyalg RSA -keysize 3072 -validity 10000
+```
+
+W [GitHub Actions Secrets](https://github.com/Wojtekadamski/UT61D__connect/settings/secrets/actions) dodaj dwa sekrety repozytorium:
+- `ANDROID_RELEASE_KEYSTORE`: zawartość pliku PKCS12 w Base64 (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\ut61d-release.p12")) | Set-Clipboard`).
+- `ANDROID_RELEASE_PASSWORD`: ustawione hasło klucza i magazynu.
+
+Nie zapisuj klucza ani hasła w Git; zabezpiecz kopię zapasową klucza. GitHub Actions nie publikuje APK, jeśli sekretów brakuje, certyfikat zmienił się względem poprzedniego oficjalnego wydania lub kod wersji nie wzrósł. Przy każdym nowym wydaniu zwiększ `versionCode` i `versionName` w `app/build.gradle.kts`; workflow tworzy tag `v<versionName>` i weryfikuje sumę oraz podpis.
 
 Stan kompilacji: [GitHub Actions](https://github.com/Wojtekadamski/UT61D__connect/actions/workflows/android-apk.yml).
 

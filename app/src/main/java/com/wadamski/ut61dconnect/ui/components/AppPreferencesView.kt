@@ -97,6 +97,8 @@ fun AppSettingsDialog(
     preferences: AppPreferences,
     onChange: (AppPreferences) -> Unit,
     onOpenTutorial: () -> Unit,
+    installedVersion: String,
+    onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -133,6 +135,12 @@ fun AppSettingsDialog(
                     }
                     OutlinedButton(onClick = onOpenTutorial, modifier = Modifier.fillMaxWidth()) {
                         Text("Pokaż samouczek teraz")
+                    }
+                    HorizontalDivider()
+                    Text("Aktualizacje", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Wersja: " + installedVersion, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = onCheckUpdates, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sprawdź aktualizacje")
                     }
                     TextButton(onClick = { onChange(AppPreferences()) }, modifier = Modifier.fillMaxWidth()) {
                         Text("Przywróć ustawienia domyślne")
