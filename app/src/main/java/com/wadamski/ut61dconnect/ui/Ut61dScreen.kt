@@ -70,11 +70,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.wadamski.ut61dconnect.usb.UsbSerialManager
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
+import com.wadamski.ut61dconnect.model.DashboardPresentation
 import com.wadamski.ut61dconnect.model.AlarmStatus
 import com.wadamski.ut61dconnect.model.usesCompactDashboard
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.ui.components.MultimeterDisplay
+import com.wadamski.ut61dconnect.ui.components.LargeReadingDialog
 import com.wadamski.ut61dconnect.ui.components.MeasurementChartView
 import com.wadamski.ut61dconnect.ui.components.CaptureToolbar
 import com.wadamski.ut61dconnect.ui.components.MeasurementToolsBar
@@ -94,6 +96,7 @@ private const val ACTION_USB_PERMISSION = "com.wadamski.ut61dconnect.USB_PERMISS
 @Composable
 fun Ut61dScreen(
     viewModel: Ut61dViewModel,
+    advancedMode: Boolean = false,
     onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -102,14 +105,16 @@ fun Ut61dScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var frozenChart by remember { mutableStateOf<List<Ut61dReading>?>(null) }
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
+    var showLargeDisplay by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(advancedMode) { if (!advancedMode && selectedTab == 2) selectedTab = 0 }
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
     var showRecorder by rememberSaveable { mutableStateOf(false) }
     val screenView = LocalView.current
-    DisposableEffect(screenView, uiState.recorder.active) {
+    DisposableEffect(screenView, uiState.recorder.active, showLargeDisplay) {
         val previous = screenView.keepScreenOn
-        if (uiState.recorder.active) screenView.keepScreenOn = true
+        if (uiState.recorder.active || showLargeDisplay) screenView.keepScreenOn = true
         onDispose { screenView.keepScreenOn = previous }
     }
     val automationStatus = listOfNotNull(
@@ -248,6 +253,7 @@ fun Ut61dScreen(
             val measurementHeader: @Composable () -> Unit = {
                 DeviceSelectionSection(
                     deviceList = uiState.deviceList,
+                    showDetails = advancedMode,
                     selectedDeviceName = uiState.selectedDeviceName,
                     onScanClick = { viewModel.scanDevices() },
                     onSelectDevice = { viewModel.selectDevice(it) },
@@ -260,6 +266,7 @@ fun Ut61dScreen(
 
                 ControlsToolbar(
                     baudRate = uiState.baudRate,
+                    showBaud = advancedMode,
                     fixedHid = uiState.deviceList.firstOrNull { it.deviceName == uiState.selectedDeviceName }?.let {
                         UsbSerialManager.isCh9329(it.vendorId, it.productId)
                     } == true,
@@ -291,7 +298,8 @@ fun Ut61dScreen(
                     reading = uiState.latestReading,
                     isConnected = uiState.isConnected,
                     modifier = Modifier.fillMaxWidth(),
-                    measurementPaused = uiState.measurementPaused
+                    measurementPaused = uiState.measurementPaused,
+                    onExpand = { showLargeDisplay = true }
                 )
 
                 CaptureToolbar(
@@ -303,7 +311,7 @@ fun Ut61dScreen(
                     onSnapshot = viewModel::saveSnapshot,
                     onSaveSeries = viewModel::saveSeries
                 )
-                MeasurementToolsBar(
+                if (DashboardPresentation.showAutomationTools(advancedMode, uiState.alarmRule != null, uiState.recorder.active, uiState.recorder.pending)) MeasurementToolsBar(
                     alarm = uiState.alarmRule,
                     alarmStatus = uiState.alarmStatus,
                     recorder = uiState.recorder,
@@ -325,7 +333,8 @@ fun Ut61dScreen(
 
             }
             val dashboardTabs: @Composable () -> Unit = {
-                TabRow(selectedTabIndex = selectedTab) {
+                val visibleTabs = DashboardPresentation.tabs(advancedMode)
+                TabRow(selectedTabIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)) {
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
@@ -336,7 +345,7 @@ fun Ut61dScreen(
                         onClick = { selectedTab = 1 },
                         text = { Text("Wykres") }
                     )
-                    Tab(
+                    if (advancedMode) Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
                         text = { Text(if (compact) "USB" else "USB RAW", maxLines = 1) }
@@ -371,7 +380,8 @@ fun Ut61dScreen(
                             onToggleExpand = { chartExpanded = true },
                             modifier = Modifier.fillMaxSize(),
                             automationStatus = automationStatus,
-                            automationAlarm = uiState.alarmStatus.outside
+                            automationAlarm = uiState.alarmStatus.outside,
+                            advancedMode = advancedMode
                         )
                         2 -> RawConsoleSection(
                             logs = uiState.logs,
@@ -390,6 +400,13 @@ fun Ut61dScreen(
         }
     }
 
+    if (showLargeDisplay) {
+        LargeReadingDialog(uiState.latestReading, uiState.isConnected, uiState.measurementPaused,
+            automationStatus = automationStatus, alarmActive = uiState.alarmStatus.outside,
+            canSnapshot = uiState.captureCount > 0 && !uiState.saving,
+            onTogglePause = viewModel::toggleMeasurementPause, onSnapshot = viewModel::saveSnapshot,
+            onDismiss = { showLargeDisplay = false })
+    }
     if (showAlarm) {
         AlarmSetupDialog(
             reading = uiState.latestReading?.takeIf { uiState.isConnected && !uiState.measurementPaused },
@@ -429,7 +446,7 @@ fun Ut61dScreen(
     }
 
     uiState.openedRecord?.let { record ->
-        SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng)
+        SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng, advancedMode = advancedMode)
     }
 
     if (chartExpanded) {
@@ -447,7 +464,8 @@ fun Ut61dScreen(
                 onToggleExpand = { chartExpanded = false },
                 modifier = Modifier.fillMaxSize().padding(8.dp),
                 automationStatus = automationStatus,
-                automationAlarm = uiState.alarmStatus.outside
+                automationAlarm = uiState.alarmStatus.outside,
+                advancedMode = advancedMode
             )
         }
     }
@@ -456,6 +474,7 @@ fun Ut61dScreen(
 @Composable
 private fun DeviceSelectionSection(
     deviceList: List<UsbDeviceItem>,
+    showDetails: Boolean,
     selectedDeviceName: String?,
     onScanClick: () -> Unit,
     onSelectDevice: (String) -> Unit,
@@ -497,19 +516,19 @@ private fun DeviceSelectionSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(
                                     text = "${item.productName} (${if (item.isKnownWchOrUnitDevice) "★ Kabel WCH/UNI-T" else "USB"})",
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     fontSize = 13.sp
                                 )
-                                Text(
+                                if (showDetails) Text(
                                     text = "VID: 0x${item.vendorId.toString(16).uppercase(Locale.US)} PID: 0x${item.productId.toString(16).uppercase(Locale.US)}",
                                     fontSize = 11.sp,
                                     color = Color.Gray
                                 )
                             }
-                            if (isSelected) {
+                            if (isSelected && showDetails) {
                                 OutlinedButton(onClick = { onRequestPermission(item.deviceName) }) {
                                     Text("Uprawnienia USB", fontSize = 11.sp)
                                 }
@@ -525,6 +544,7 @@ private fun DeviceSelectionSection(
 @Composable
 private fun ControlsToolbar(
     baudRate: Int,
+    showBaud: Boolean,
     fixedHid: Boolean,
     isConnected: Boolean,
     baudDropdownExpanded: Boolean,
@@ -536,10 +556,10 @@ private fun ControlsToolbar(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (showBaud) Arrangement.SpaceBetween else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box {
+        if (showBaud) Box {
             OutlinedButton(onClick = { onBaudExpandedChange(true) }, enabled = !fixedHid) {
                 Text(if (fixedHid) "HID • 9600 8N1" else "Prędkość: $baudRate 8N1")
             }

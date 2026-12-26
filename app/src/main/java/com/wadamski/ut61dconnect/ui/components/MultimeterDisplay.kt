@@ -2,6 +2,7 @@ package com.wadamski.ut61dconnect.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,14 +34,15 @@ fun MultimeterDisplay(
     reading: Ut61dReading?,
     isConnected: Boolean,
     modifier: Modifier = Modifier,
-    measurementPaused: Boolean = false
+    measurementPaused: Boolean = false,
+    onExpand: (() -> Unit)? = null
 ) {
     val displayBgColor = Color(0xFF0F1A15)
     val lcdAmberColor = Color(0xFFFFB300)
     val lcdInactiveColor = Color(0xFF26332B)
     val textWhite = Color(0xFFE0F2F1)
 
-    CardScreenContainer(modifier = modifier) {
+    CardScreenContainer(modifier = if (onExpand != null) modifier.clickable(onClickLabel = "Duży odczyt", onClick = onExpand) else modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -160,7 +162,9 @@ fun MultimeterDisplay(
                     color = if (isConnected) Color(0xFF00E676) else Color(0xFFFF5252)
                 )
 
-                if (reading != null && reading.rawAscii.isNotBlank()) {
+                if (onExpand != null) {
+                    Text("Powiększ ↗", fontSize = 11.sp, color = textWhite.copy(alpha = 0.8f))
+                } else if (reading != null && reading.rawAscii.isNotBlank()) {
                     Text(
                         text = "RAW: ${reading.rawAscii.trim()}",
                         fontSize = 10.sp,

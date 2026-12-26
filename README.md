@@ -26,7 +26,8 @@ Plan kolejnych wydań i lista TODO: **[Roadmapa](ROADMAP.md)**.
 | Ciągłość | Kolorowa kontrolka odpowiadająca odebranej rezystancji w trybie ciągłości. |
 | Diagnostyka | Konsola USB RAW z raportami HID, ramkami UART i wynikami wysyłania. |
 | Samouczek | Ekran powitalny z instrukcją krok po kroku, możliwość ukrycia i ponownego otwarcia. |
-| Ustawienia | Motyw systemowy, jasny lub ciemny; cztery skale czcionki i ustawienie samouczka. |
+| Ustawienia | Tryb podstawowy lub zaawansowany, motyw, wielkość tekstu i samouczek. |
+| Duży odczyt | Dotknij wyświetlacza, aby otworzyć pełnoekranową wartość z pauzą i snapshotem. |
 | Aktualizacje | Automatyczne sprawdzanie wydań w GitHub; pobieranie i weryfikacja APK, instalacja za zgodą użytkownika. |
 
 ## Zgodność sprzętowa
@@ -114,6 +115,7 @@ Na Androidzie 11 lub nowszym można używać ADB przez Wi-Fi, pozostawiając por
 Przy uruchomieniu aplikacja wyświetla samouczek: połączenie USB, uruchomienie pomiarów, wykresy i eksport danych. Można go zamknąć przyciskiem **Rozpocznij pomiary**, a opcja **Nie pokazuj przy następnym uruchomieniu** wyłącza automatyczne wyświetlanie.
 
 W prawym górnym rogu znajduje się przycisk **Ustawienia**. Pozwala wybrać:
+- **Tryb zaawansowany** (domyślnie wyłączony). Tryb podstawowy pokazuje główny odczyt, prosty wykres, historię i zapisy. Włączenie trybu zaawansowanego udostępnia alarmy, rejestrator, interaktywną analizę oraz USB RAW i parametry sterownika. Aktywne alarmy/rejestracja i nieudany zapis pozostają dostępne do zatrzymania/ponowienia również po wyłączeniu trybu. Dotknij pola głównego odczytu, aby powiększyć go na pełny ekran.
 - motyw systemowy, jasny lub ciemny,
 - wielkość tekstu 85%, 100%, 115% lub 130% względem rozmiaru systemowego,
 - pokazywanie samouczka przy uruchomieniu lub otwarcie go natychmiast.
@@ -123,7 +125,7 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 ### Pomiar i wykres
 
 - Zakładka **Historia** pokazuje ostatnie 100 odczytów i aktualne statystyki.
-- **Wykres** przechowuje do 3600 ostatnich ramek zgodnego rodzaju pomiaru (historia tekstowa nadal 100); przyciski **Pełny ekran** i **Wstrzymaj widok** ułatwiają analizę.
+- W trybie zaawansowanym **Wykres** przechowuje do 3600 ostatnich ramek zgodnego rodzaju pomiaru (historia tekstowa nadal 100); przyciski **Pełny ekran** i **Wstrzymaj widok** ułatwiają analizę.
 - Wybierz okno 1/5/15/60 min lub całość. Uszczypnij wykres, przesuwaj go poziomo albo użyj przycisków −/+ i strzałek. **Śledź** powraca do najnowszych danych.
 - **Kursory**: dotknij kolejno pozycji A i B, by wybrać najbliższe rzeczywiste próbki i obliczyć Δt, Δ wartości oraz zmianę w czasie; statystyki A–B dotyczą wybranego przedziału. **ŚR 10** pokazuje średnią kroczącą z maks. 10 ostatnich próbek, z zachowaniem przerw. Pod wykresem wyświetlane są statystyki widocznego okna (MIN, MAX, średnia, odchylenie standardowe populacji).
 - Na mniejszych ekranach zakładki znajdują się nad treścią. **Pomiary** zawierają przewijane kontrolki i historię, a **Wykres** korzysta z całej dostępnej powierzchni. Przy małej wysokości można przewinąć wykres zamiast zmniejszać obszar rysowania.

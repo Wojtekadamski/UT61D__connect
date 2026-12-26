@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalDensity provides scaledDensity) {
                 UT61DConnectTheme(darkTheme = dark) {
-                    Ut61dScreen(viewModel = viewModel, onOpenSettings = { showSettings = true })
+                    Ut61dScreen(viewModel = viewModel, advancedMode = preferences.advancedMode, onOpenSettings = { showSettings = true })
                     if (showSettings) {
                         AppSettingsDialog(
                             preferences = preferences,

@@ -30,14 +30,18 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Udana kompilacja i wydanie 1.7
 - [ ] Próba interakcji na telefonie/tablecie (PNG nadal eksportuje cały segment archiwalny)
 
-## 1.8 — Automatyzacja i profile (pierwszy podetap w weryfikacji)
+## 1.8 — Automatyzacja i profile (częściowo wydane)
 
 - [x] Histereza alarmów, minimalny czas przekroczenia progu, trwały dziennik zdarzeń i eksport CSV
 - [x] Rejestracja wyzwalana potwierdzonym alarmem i stop po zaplanowanym czasie
-- [ ] Udana kompilacja i wydanie 1.8; próba na urządzeniu
+- [x] Udana kompilacja i wydanie 1.8
+- [ ] Próba zaawansowanych alarmów na urządzeniu
 - [ ] Rozbudowa warunków automatycznego zatrzymania
 - [ ] Profile powtarzalnych pomiarów z przypisanymi jednostkami i progami
-- [ ] Tryb dużego wyświetlacza i test stabilności odczytu
+- [x] Tryb dużego wyświetlacza (dotknięcie odczytu)
+- [x] Domyślny prosty tryb aplikacji, zaawansowane narzędzia dostępne po włączeniu w ustawieniach; aktywne alarmy/rejestracja pozostają widoczne
+- [ ] Weryfikacja 1.8.1 i test na urządzeniu
+- [ ] Test stabilności odczytu odczytu
 
 ## 1.9 — Sesje pomiarowe i dokumentacja
 
@@ -68,6 +72,7 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 
 ## Zasady
 
+- Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.
 - Brak interpolacji brakujących próbek ani obietnic częstotliwości większej niż rzeczywiste odczyty miernika.
 - Alarmy aplikacji są pomocnicze, nie zastępują zabezpieczeń elektrycznych.
 - Każde wydanie zwiększa versionName/versionCode, zachowuje stały klucz właściciela, przechodzi CI i udostępnia APK w GitHub Releases.

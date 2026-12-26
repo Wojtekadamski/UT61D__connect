@@ -3,6 +3,7 @@ package com.wadamski.ut61dconnect
 import com.wadamski.ut61dconnect.model.AppPreferences
 import com.wadamski.ut61dconnect.model.AppThemeMode
 import com.wadamski.ut61dconnect.model.AppFontSize
+import com.wadamski.ut61dconnect.model.DashboardPresentation
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -10,20 +11,31 @@ class AppPreferencesTest {
     @Test fun defaultsShowWelcomeAndFollowSystem() {
         val p = AppPreferences()
         assertTrue(p.showTutorialOnStartup)
+        assertFalse(p.advancedMode)
         assertEquals(AppThemeMode.SYSTEM, p.theme)
         assertEquals(AppFontSize.NORMAL, p.fontSize)
     }
 
     @Test fun storedChoicesRestore() {
-        val p = AppPreferences.fromStored("DARK", "EXTRA_LARGE", false)
+        val p = AppPreferences.fromStored("DARK", "EXTRA_LARGE", false, advancedMode = true)
         assertEquals(AppThemeMode.DARK, p.theme)
         assertEquals(AppFontSize.EXTRA_LARGE, p.fontSize)
         assertFalse(p.showTutorialOnStartup)
+        assertTrue(p.advancedMode)
     }
 
     @Test fun invalidSettingsFallback() {
         val p = AppPreferences.fromStored("unknown", "unknown", true)
         assertEquals(AppPreferences(), p)
+    }
+
+    @Test fun basicModeHidesDiagnosticsButKeepsActiveTools() {
+        assertEquals(listOf(0, 1, 3), DashboardPresentation.tabs(false))
+        assertEquals(listOf(0, 1, 2, 3), DashboardPresentation.tabs(true))
+        assertFalse(DashboardPresentation.showAutomationTools(false, false, false, false))
+        assertTrue(DashboardPresentation.showAutomationTools(false, true, false, false))
+        assertTrue(DashboardPresentation.showAutomationTools(false, false, true, false))
+        assertTrue(DashboardPresentation.showAutomationTools(false, false, false, true))
     }
 
     @Test fun themeRespectsPreference() {

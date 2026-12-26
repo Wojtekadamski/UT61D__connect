@@ -70,13 +70,15 @@ fun MeasurementChartView(
     archived: Boolean = false,
     maxSamples: Int = MeasurementChart.MAX_LIVE_SAMPLES,
     automationStatus: String? = null,
-    automationAlarm: Boolean = false
+    automationAlarm: Boolean = false,
+    advancedMode: Boolean = true
 ) {
-    val fullChart = remember(readings, maxSamples) { MeasurementChart.from(readings, maxSamples) }
+    val effectiveMaxSamples = if (advancedMode || archived) maxSamples else minOf(maxSamples, MeasurementChart.MAX_SAMPLES)
+    val fullChart = remember(readings, effectiveMaxSamples) { MeasurementChart.from(readings, effectiveMaxSamples) }
     val last = readings.firstOrNull()
     val seriesKey = last?.let { listOf(MeasurementUnits.family(it.measurementMode), it.isAc, it.isDc, it.isRel,
-        if (it.measurementMode == null) it.unit else null, if (archived) readings.lastOrNull()?.timestamp else null) }
-    var durationMs by remember(seriesKey) { mutableStateOf<Long?>(if (archived) null else 60_000L) }
+        if (it.measurementMode == null) it.unit else null, if (archived) readings.lastOrNull()?.timestamp else null, advancedMode) }
+    var durationMs by remember(seriesKey) { mutableStateOf<Long?>(if (archived || !advancedMode) null else 60_000L) }
     var manualWindow by remember(seriesKey) { mutableStateOf<ChartWindow?>(null) }
     var cursorMode by remember(seriesKey) { mutableStateOf(false) }
     var cursorA by remember(seriesKey) { mutableStateOf<Long?>(null) }
@@ -113,7 +115,7 @@ fun MeasurementChartView(
         tonalElevation = 1.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = needsScrollableChart(maxHeight.value - 130f - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 52f else 0f), LocalDensity.current.fontScale)
+            val scrollable = needsScrollableChart(maxHeight.value - (if (advancedMode) 130f else 0f) - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 52f else 0f), LocalDensity.current.fontScale)
             Column(
                 modifier = (if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     else Modifier.fillMaxSize()).padding(10.dp),
@@ -186,7 +188,7 @@ fun MeasurementChartView(
                             fontSize = 13.sp
                         )
                     }
-                    ChartNavigation(
+                    if (advancedMode) ChartNavigation(
                         durationMs = durationMs,
                         manual = manualWindow != null,
                         cursorMode = cursorMode,
@@ -201,12 +203,12 @@ fun MeasurementChartView(
                         },
                         onAverage = { averageLine = !averageLine }
                     )
-                    if (stats != null) {
+                    if (advancedMode && stats != null) {
                         Text("Okno: MIN " + shortNumber(stats.min) + " • MAX " + shortNumber(stats.max) +
                             " • ŚR " + shortNumber(stats.average) + " • σ " + shortNumber(stats.stdDev) + " " + chart.unit,
                             fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
-                    } else Text("Brak wartości liczbowych w wybranym oknie.", fontSize = 11.sp)
-                    if (cursorMode) {
+                    } else if (advancedMode) Text("Brak wartości liczbowych w wybranym oknie.", fontSize = 11.sp)
+                    if (advancedMode && cursorMode) {
                         Text("Dotknij wykresu: kursor " + (if (chooseA) "A" else "B") +
                             " • A: " + (a?.value?.let(::shortNumber) ?: "–") +
                             " • B: " + (b?.value?.let(::shortNumber) ?: "–") + " " + chart.unit,
@@ -222,10 +224,15 @@ fun MeasurementChartView(
                     }
                     ChartCanvas(chart, if (scrollable) Modifier.fillMaxWidth().height(200.dp)
                         else Modifier.fillMaxWidth().weight(1f),
-                        cursorMode = cursorMode, cursorA = cursorA, cursorB = cursorB,
+                        interactive = advancedMode, cursorMode = cursorMode, cursorA = cursorA, cursorB = cursorB,
                         averageLine = averageLine, onTransform = ::transform, onTap = ::chooseCursor)
                     Text(
-                        if (archived) "Czas HH:mm:ss • przesuń lub uszczypnij wykres" else "Czas HH:mm:ss • ostatnie maks. $maxSamples ramek • przesuń lub uszczypnij wykres",
+                        when {
+                            archived && advancedMode -> "Czas HH:mm:ss • przesuń lub uszczypnij wykres"
+                            archived -> "Czas HH:mm:ss • zapisane ramki"
+                            advancedMode -> "Czas HH:mm:ss • ostatnie maks. $effectiveMaxSamples ramek • przesuń lub uszczypnij wykres"
+                            else -> "Czas HH:mm:ss • ostatnie maks. $effectiveMaxSamples ramek"
+                        },
                         color = colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
@@ -266,7 +273,7 @@ private fun ChartNavigation(
 @Composable
 private fun ChartCanvas(
     chart: MeasurementChart, modifier: Modifier = Modifier,
-    cursorMode: Boolean, cursorA: Long?, cursorB: Long?, averageLine: Boolean,
+    interactive: Boolean, cursorMode: Boolean, cursorA: Long?, cursorB: Long?, averageLine: Boolean,
     onTransform: (Double, Double, Double) -> Unit, onTap: (Double) -> Unit
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
@@ -293,7 +300,7 @@ private fun ChartCanvas(
     val averages = remember(chart, averageLine) { if (averageLine) chart.movingAverage() else emptyList() }
     val averageColor = MaterialTheme.colorScheme.tertiary
     val cursorColor = MaterialTheme.colorScheme.secondary
-    val pointerModifier = Modifier.pointerInput(Unit) {
+    val pointerModifier = if (!interactive) Modifier else Modifier.pointerInput(Unit) {
         detectTransformGestures { centroid, pan, zoom, _ ->
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx() }
             val left = (currentLabels.maxOf { paint.measureText(it) } + 8.dp.toPx()).coerceAtMost(size.width * 0.4f)

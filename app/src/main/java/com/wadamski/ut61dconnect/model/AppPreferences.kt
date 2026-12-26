@@ -22,15 +22,25 @@ enum class AppFontSize(val label: String, val multiplier: Float) {
 data class AppPreferences(
     val theme: AppThemeMode = AppThemeMode.SYSTEM,
     val fontSize: AppFontSize = AppFontSize.NORMAL,
-    val showTutorialOnStartup: Boolean = true
+    val showTutorialOnStartup: Boolean = true,
+    val advancedMode: Boolean = false
 ) {
     companion object {
         // Unknown/older stored values fall back safely to defaults.
-        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean) =
+        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean, advancedMode: Boolean = false) =
             AppPreferences(
                 theme = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM,
                 fontSize = AppFontSize.entries.firstOrNull { it.name == fontName } ?: AppFontSize.NORMAL,
-                showTutorialOnStartup = showTutorial
+                showTutorialOnStartup = showTutorial,
+                advancedMode = advancedMode
             )
     }
+}
+
+
+/** Keep basic navigation simple without hiding active or unsaved automation. */
+object DashboardPresentation {
+    fun tabs(advanced: Boolean): List<Int> = if (advanced) listOf(0, 1, 2, 3) else listOf(0, 1, 3)
+    fun showAutomationTools(advanced: Boolean, armed: Boolean, recording: Boolean, pendingSave: Boolean): Boolean =
+        advanced || armed || recording || pendingSave
 }

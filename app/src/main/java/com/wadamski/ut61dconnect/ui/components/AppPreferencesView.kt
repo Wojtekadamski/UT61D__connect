@@ -30,7 +30,7 @@ fun WelcomeTutorial(
         "Podłącz miernik" to "Podłącz moduł optyczny i kabel USB do telefonu lub tabletu przez adapter OTG obsługujący dane.",
         "Włącz transmisję USB" to "Włącz UT61D+. Jeśli na ekranie miernika nie ma symbolu S, przytrzymaj przycisk Hz%/USB.",
         "Połącz z aplikacją" to "Naciśnij Skanuj, wybierz kabel WCH (1A86:E429), wybierz Połącz i zaakceptuj dostęp USB. Prędkość 9600 ustawia się automatycznie.",
-        "Obserwuj pomiary" to "Wynik pojawi się na wyświetlaczu. Historia pokazuje odczyty, Wykres przedstawia przebieg, a USB RAW pomaga diagnozować komunikację.",
+        "Obserwuj pomiary" to "Wynik pojawi się na wyświetlaczu. Historia pokazuje odczyty, a Wykres przedstawia przebieg. Dodatkowe narzędzia znajdziesz po włączeniu trybu zaawansowanego w ustawieniach.",
         "Zatrzymaj lub zapisz" to "Pauza zatrzymuje pobieranie; Wznów uruchamia je ponownie. Snapshot zapisuje ostatni odczyt, Zapisz serię – cały bufor. Wstrzymanie widoku wykresu nie zatrzymuje akwizycji.",
         "Otwórz i wyeksportuj" to "W zakładce Zapisane znajdziesz archiwum. Możesz otworzyć zapis, wyeksportować CSV oraz zapisać wykres jako PNG."
     )
@@ -110,6 +110,15 @@ fun AppSettingsDialog(
                     Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Text("Tryb aplikacji", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tryb zaawansowany", fontWeight = FontWeight.Medium)
+                            Text("Alarmy, rejestrator, interaktywny wykres i diagnostyka USB.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = preferences.advancedMode, onCheckedChange = { onChange(preferences.copy(advancedMode = it)) })
+                    }
+                    HorizontalDivider()
                     Text("Motyw", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Column(Modifier.selectableGroup()) {
                         AppThemeMode.entries.forEach { mode ->

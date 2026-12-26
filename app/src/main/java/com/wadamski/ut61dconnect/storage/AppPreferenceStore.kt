@@ -10,7 +10,8 @@ class AppPreferenceStore(context: Context) {
     fun load(): AppPreferences = AppPreferences.fromStored(
         preferences.getString("theme", null),
         preferences.getString("font_size", null),
-        preferences.getBoolean("tutorial_on_startup", true)
+        preferences.getBoolean("tutorial_on_startup", true),
+        preferences.getBoolean("advanced_mode", false)
     )
 
     fun save(value: AppPreferences) {
@@ -18,6 +19,7 @@ class AppPreferenceStore(context: Context) {
             .putString("theme", value.theme.name)
             .putString("font_size", value.fontSize.name)
             .putBoolean("tutorial_on_startup", value.showTutorialOnStartup)
+            .putBoolean("advanced_mode", value.advancedMode)
             .apply()
     }
 }

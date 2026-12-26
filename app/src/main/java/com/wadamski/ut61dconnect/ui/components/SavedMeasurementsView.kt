@@ -100,7 +100,8 @@ fun SavedMeasurementDialog(
     record: SavedMeasurement,
     onDismiss: () -> Unit,
     onExport: (SavedMeasurementSummary) -> Unit,
-    onExportPng: (SavedMeasurementSummary, Int) -> Unit
+    onExportPng: (SavedMeasurementSummary, Int) -> Unit,
+    advancedMode: Boolean = true
 ) {
     val segments = remember(record) { record.segments() }
     var selected by remember(record.summary.id) { mutableIntStateOf(0) }
@@ -141,7 +142,8 @@ fun SavedMeasurementDialog(
                         readings = segment.asReversed(), paused = true, isConnected = false,
                         hasLiveReading = false, expanded = true, onTogglePause = {}, onToggleExpand = {},
                         modifier = Modifier.fillMaxWidth().weight(1f), archived = true,
-                        maxSamples = maxOf(1, segment.size)
+                        maxSamples = maxOf(1, segment.size),
+                        advancedMode = advancedMode
                     )
                 }
             }
