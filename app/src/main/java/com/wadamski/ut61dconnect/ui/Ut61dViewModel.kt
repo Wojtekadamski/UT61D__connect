@@ -1,6 +1,8 @@
 package com.wadamski.ut61dconnect.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.net.Uri
@@ -50,6 +52,7 @@ import com.wadamski.ut61dconnect.storage.AlarmEventCsv
 import com.wadamski.ut61dconnect.storage.MeasurementProfileStore
 import java.util.UUID
 import com.wadamski.ut61dconnect.storage.MeasurementStore
+import com.wadamski.ut61dconnect.storage.SessionPhoto
 import com.wadamski.ut61dconnect.storage.MeasurementPng
 import com.wadamski.ut61dconnect.model.MeasurementChart
 import java.io.File
@@ -86,6 +89,7 @@ data class Ut61dUiState(
     val savedRecords: List<SavedMeasurementSummary> = emptyList(),
     val openedRecord: SavedMeasurement? = null,
     val saving: Boolean = false,
+    val photoBusy: Boolean = false,
     val notice: String? = null,
     val alarmRule: AlarmRule? = null,
     val alarmDraft: AlarmRule? = null,
@@ -726,13 +730,65 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun importSessionPhoto(id: String, uri: Uri) = changeSessionPhoto(id, "Zapisano zdjęcie.") {
+        val input = getApplication<Application>().contentResolver.openInputStream(uri)
+            ?: throw IOException("Nie można otworzyć zdjęcia.")
+        val jpeg = input.use { SessionPhoto.normalize(it) }
+        measurementStore.writePhoto(id, jpeg)
+    }
+
+    fun deleteSessionPhoto(id: String) = changeSessionPhoto(id, "Usunięto zdjęcie.") {
+        measurementStore.deletePhoto(id)
+    }
+
+    private fun changeSessionPhoto(id: String, notice: String, operation: () -> SavedMeasurementSummary) {
+        if (_uiState.value.photoBusy) return
+        _uiState.update { it.copy(photoBusy = true) }
+        viewModelScope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) { operation() }
+                _uiState.update { state -> state.copy(
+                    savedRecords = state.savedRecords.map { if (it.id == id) it.copy(photoRevision = summary.photoRevision) else it },
+                    openedRecord = state.openedRecord?.let { if (it.summary.id == id)
+                        it.copy(summary = it.summary.copy(photoRevision = summary.photoRevision)) else it },
+                    notice = notice) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd zdjęcia: ${e.message}") }
+            } finally { _uiState.update { it.copy(photoBusy = false) } }
+        }
+    }
+
+    suspend fun loadSessionPhoto(id: String): Bitmap? = withContext(Dispatchers.IO) {
+        measurementStore.readPhoto(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    }
+
+    fun exportSessionPhoto(id: String, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val photo = measurementStore.readPhoto(id) ?: throw IOException("Brak zdjęcia.")
+                    val output = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Nie można otworzyć pliku.")
+                    output.use { it.write(photo) }
+                }
+                _uiState.update { it.copy(notice = "Zapisano zdjęcie JPEG.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd eksportu zdjęcia: ${e.message}") }
+            }
+        }
+    }
+
     fun updateSession(id: String, details: SessionDetails) {
         viewModelScope.launch {
             try {
                 val summary = withContext(Dispatchers.IO) { measurementStore.updateDetails(id, details) }
                 _uiState.update { state -> state.copy(
-                    savedRecords = state.savedRecords.map { if (it.id == id) summary else it },
-                    openedRecord = state.openedRecord?.let { if (it.summary.id == id) it.copy(summary = summary) else it },
+                    savedRecords = state.savedRecords.map { if (it.id == id) it.copy(details = summary.details) else it },
+                    openedRecord = state.openedRecord?.let { if (it.summary.id == id) it.copy(summary = it.summary.copy(details = summary.details)) else it },
                     notice = "Zapisano opis sesji.") }
             } catch (e: CancellationException) {
                 throw e

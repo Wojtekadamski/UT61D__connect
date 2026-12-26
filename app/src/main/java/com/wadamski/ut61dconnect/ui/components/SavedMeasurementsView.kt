@@ -1,5 +1,10 @@
 package com.wadamski.ut61dconnect.ui.components
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -73,10 +78,14 @@ fun SavedMeasurementsView(
 ) {
     var deleting by remember { mutableStateOf<SavedMeasurementSummary?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    var projectFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var showProjects by remember { mutableStateOf(false) }
+    val projects = remember(records) { records.map { it.details.project }.distinct().sorted() }
+    LaunchedEffect(projects) { if (projectFilter != null && projectFilter !in projects) projectFilter = null }
     var newest by rememberSaveable { mutableStateOf(true) }
-    val visible = remember(records, query, newest, advancedMode) {
+    val visible = remember(records, query, newest, advancedMode, projectFilter) {
         if (!advancedMode) records else records.filter { record ->
-            listOf(record.details.project, record.details.name, record.details.notes, record.title, record.units.joinToString())
+            (projectFilter == null || record.details.project == projectFilter) && listOf(record.details.project, record.details.name, record.details.notes, record.title, record.units.joinToString())
                 .any { it.contains(query.trim(), ignoreCase = true) }
         }.let { if (newest) it.sortedByDescending { r -> r.savedAt } else it.sortedBy { r -> r.savedAt } }
     }
@@ -89,7 +98,21 @@ fun SavedMeasurementsView(
             if (advancedMode) item {
                 OutlinedTextField(query, { query = it.take(100) }, label = { Text("Szukaj projektu, sesji lub notatki") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = { newest = !newest }) { Text(if (newest) "Od najnowszych ↓" else "Od najstarszych ↑") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        TextButton(onClick = { showProjects = true }) {
+                            Text(projectFilter?.let { it.ifBlank { "Bez projektu" } } ?: "Wszystkie projekty", maxLines = 1)
+                        }
+                        DropdownMenu(expanded = showProjects, onDismissRequest = { showProjects = false }) {
+                            DropdownMenuItem(text = { Text("Wszystkie projekty") }, onClick = { projectFilter = null; showProjects = false })
+                            projects.forEach { project ->
+                                DropdownMenuItem(text = { Text(project.ifBlank { "Bez projektu" }) },
+                                    onClick = { projectFilter = project; showProjects = false })
+                            }
+                        }
+                    }
+                    TextButton(onClick = { newest = !newest }) { Text(if (newest) "Najnowsze ↓" else "Najstarsze ↑") }
+                }
                 if (visible.isEmpty()) Text("Brak pasujących zapisów.")
             }
             items(visible, key = { it.id }) { record ->
@@ -97,6 +120,7 @@ fun SavedMeasurementsView(
                     Column(Modifier.padding(10.dp)) {
                         Text("${if (advancedMode) record.details.name.ifBlank { record.title } else record.title} • ${formatTime(record.savedAt)}", fontWeight = FontWeight.Bold)
                         if (advancedMode && record.details.project.isNotBlank()) Text("Projekt: " + record.details.project, style = MaterialTheme.typography.bodySmall)
+                        if (advancedMode && record.photoRevision != null) Text("📷 Zdjęcie", style = MaterialTheme.typography.bodySmall)
                         Text("${record.count} pomiar(y/ów) | ${record.units.joinToString()} | ${record.lastValue}",
                             style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -125,8 +149,14 @@ fun SavedMeasurementDialog(
     onExportPng: (SavedMeasurementSummary, Int) -> Unit,
     advancedMode: Boolean = true,
     onUpdateDetails: (SessionDetails) -> Unit = {},
-    onExportJson: (SavedMeasurementSummary) -> Unit = {}
+    onExportJson: (SavedMeasurementSummary) -> Unit = {},
+    photoBusy: Boolean = false,
+    onSelectPhoto: () -> Unit = {},
+    onRemovePhoto: () -> Unit = {},
+    onExportPhoto: () -> Unit = {},
+    loadPhoto: suspend () -> Bitmap? = { null }
 ) {
+    var photoDialog by remember(record.summary.id) { mutableStateOf(false) }
     var editDetails by remember(record.summary.id) { mutableStateOf(false) }
     var markerTime by remember(record.summary.id) { mutableStateOf<Long?>(null) }
     val details = record.summary.details
@@ -151,6 +181,7 @@ fun SavedMeasurementDialog(
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                         TextButton(onClick = { editDetails = true }) { Text("Opis / znaczniki") }
                         TextButton(onClick = { onExportJson(record.summary) }) { Text("JSON") }
+                        TextButton(onClick = { photoDialog = true }) { Text(if (record.summary.photoRevision != null) "Zdjęcie" else "+ Zdjęcie") }
                     }
                 }
                 if (record.summary.kind == RecordKind.SNAPSHOT) {
@@ -185,6 +216,10 @@ fun SavedMeasurementDialog(
                 }
             }
         }
+    }
+    if (photoDialog && advancedMode) {
+        SessionPhotoDialog(record.summary, photoBusy, loadPhoto, onSelectPhoto, onRemovePhoto, onExportPhoto,
+            onDismiss = { photoDialog = false })
     }
     if (editDetails && advancedMode) {
         SessionDetailsDialog(details, onDismiss = { editDetails = false }, onSave = {
@@ -240,6 +275,54 @@ private fun SessionDetailsDialog(details: SessionDetails, onDismiss: () -> Unit,
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SessionPhotoDialog(summary: SavedMeasurementSummary, busy: Boolean, loadPhoto: suspend () -> Bitmap?,
+    onSelect: () -> Unit, onRemove: () -> Unit, onExport: () -> Unit, onDismiss: () -> Unit) {
+    var confirmRemove by remember { mutableStateOf(false) }
+    var confirmReplace by remember { mutableStateOf(false) }
+    val bitmap by produceState<Bitmap?>(null, summary.id, summary.photoRevision) {
+        value = null
+        if (summary.photoRevision != null) {
+            value = try { loadPhoto() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize().padding(8.dp), shape = MaterialTheme.shapes.medium) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zdjęcie sesji", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Zamknij") }
+                }
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    val image = bitmap
+                    if (image != null) Image(image.asImageBitmap(), contentDescription = "Zdjęcie badanego urządzenia",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    else Text(if (summary.photoRevision == null) "Dodaj zdjęcie badanego urządzenia." else "Wczytywanie zdjęcia lub błąd odczytu.")
+                }
+                Text("Zdjęcie jest przechowywane lokalnie, maks. 1600 px, bez metadanych. Eksport JPEG osobno.", style = MaterialTheme.typography.bodySmall)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    TextButton(enabled = !busy, onClick = {
+                        if (summary.photoRevision != null) confirmReplace = true else onSelect()
+                    }) { Text(if (summary.photoRevision != null) "Zmień" else "Wybierz zdjęcie") }
+                    TextButton(enabled = !busy && summary.photoRevision != null, onClick = onExport) { Text("JPEG") }
+                    TextButton(enabled = !busy && summary.photoRevision != null, onClick = { confirmRemove = true }) { Text("Usuń") }
+                }
+            }
+        }
+    }
+    if (confirmRemove || confirmReplace) {
+        AlertDialog(onDismissRequest = { confirmRemove = false; confirmReplace = false },
+            title = { Text(if (confirmRemove) "Usunąć zdjęcie?" else "Zastąpić zdjęcie?") },
+            text = { Text(if (confirmRemove) "Pomiary i opis pozostaną bez zmian." else "Poprzednie zdjęcie zostanie zastąpione dopiero po poprawnym imporcie.") },
+            confirmButton = { TextButton(onClick = {
+                if (confirmRemove) onRemove() else onSelect()
+                confirmRemove = false; confirmReplace = false
+            }) { Text("Potwierdź") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false; confirmReplace = false }) { Text("Anuluj") } })
     }
 }
 

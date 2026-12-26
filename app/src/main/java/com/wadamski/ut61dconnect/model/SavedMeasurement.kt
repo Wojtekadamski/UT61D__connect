@@ -11,7 +11,8 @@ data class SavedMeasurementSummary(
     val firstTime: Long,
     val lastTime: Long,
     val lastValue: String,
-    val details: SessionDetails = SessionDetails()
+    val details: SessionDetails = SessionDetails(),
+    val photoRevision: Long? = null
 ) {
     val title: String get() = when (kind) {
         RecordKind.SNAPSHOT -> "Snapshot"

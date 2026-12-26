@@ -24,6 +24,7 @@ import java.util.UUID
 class MeasurementStore(private val directory: File) {
     companion object {
         const val MAX_CAPTURE = 20_000
+        const val MAX_PHOTO_BYTES = 4 * 1024 * 1024
         private const val EXTENSION = ".ut61"
     }
 
@@ -80,8 +81,50 @@ class MeasurementStore(private val directory: File) {
     @Synchronized
     fun delete(id: String): Boolean {
         val deleted = file(id).delete()
-        if (deleted) detailsFile(id).delete()
+        if (deleted) {
+            detailsFile(id).delete()
+            photoFile(id).delete()
+        }
         return deleted
+    }
+
+    private fun photoFile(id: String): File = File(directory, file(id).name + ".photo.jpg")
+
+    @Synchronized
+    fun writePhoto(id: String, jpeg: ByteArray): SavedMeasurementSummary {
+        require(jpeg.size in 4..MAX_PHOTO_BYTES)
+        require(jpeg[0] == 0xff.toByte() && jpeg[1] == 0xd8.toByte() &&
+            jpeg[jpeg.lastIndex - 1] == 0xff.toByte() && jpeg.last() == 0xd9.toByte())
+        val record = load(id)
+        val target = photoFile(id)
+        val temporary = File(directory, ".$id.photo.tmp")
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(jpeg)
+                output.fd.sync()
+            }
+            if (!temporary.renameTo(target)) throw IOException("Nie udało się zapisać zdjęcia.")
+        } finally {
+            temporary.delete()
+        }
+        return record.summary.copy(photoRevision = target.lastModified())
+    }
+
+    @Synchronized
+    fun readPhoto(id: String): ByteArray? {
+        if (!file(id).isFile) throw IOException("Nie znaleziono zapisu.")
+        val target = photoFile(id)
+        if (!target.isFile) return null
+        if (target.length() !in 4L..MAX_PHOTO_BYTES.toLong()) throw IOException("Nieprawidłowy plik zdjęcia.")
+        return target.readBytes()
+    }
+
+    @Synchronized
+    fun deletePhoto(id: String): SavedMeasurementSummary {
+        val record = load(id)
+        val target = photoFile(id)
+        if (target.exists() && !target.delete()) throw IOException("Nie udało się usunąć zdjęcia.")
+        return record.summary.copy(photoRevision = null)
     }
 
     private fun detailsFile(id: String): File = File(directory, file(id).name + ".details.json")
@@ -97,7 +140,8 @@ class MeasurementStore(private val directory: File) {
 
     private fun withDetails(summary: SavedMeasurementSummary): SavedMeasurementSummary {
         val sidecar = detailsFile(summary.id)
-        if (!sidecar.isFile) return summary
+        val photo = photoFile(summary.id).takeIf { it.isFile }?.lastModified()
+        if (!sidecar.isFile) return summary.copy(photoRevision = photo)
         val details = runCatching {
             val j = JSONObject(sidecar.readText(Charsets.UTF_8))
             val markers = j.optJSONArray("markers") ?: JSONArray()
@@ -107,7 +151,7 @@ class MeasurementStore(private val directory: File) {
                     SessionMarker(marker.getLong("timestamp"), marker.getString("label"))
                 }).validated(summary.firstTime, summary.lastTime)
         }.getOrDefault(SessionDetails())
-        return summary.copy(details = details)
+        return summary.copy(details = details, photoRevision = photo)
     }
 
     @Synchronized
@@ -152,6 +196,7 @@ class MeasurementStore(private val directory: File) {
         put("schema", 1); put("id", s.id); put("kind", s.kind.name); put("savedAt", s.savedAt)
         put("count", s.count); put("units", JSONArray(s.units)); put("firstTime", s.firstTime)
         put("lastTime", s.lastTime); put("lastValue", s.lastValue)
+        put("hasPhoto", s.photoRevision != null)
     }
 
     private fun readSummary(j: JSONObject): SavedMeasurementSummary {

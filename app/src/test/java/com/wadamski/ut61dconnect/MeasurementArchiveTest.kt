@@ -101,6 +101,29 @@ class MeasurementArchiveTest {
         assertTrue(dir.listFiles()!!.isEmpty())
     }
 
+    @Test fun photoSidecarDoesNotChangeReadingsOrDetails() {
+        val dir = folder.newFolder()
+        val store = MeasurementStore(dir)
+        val data = listOf(sample(1000,1.0))
+        val s = store.save(RecordKind.SNAPSHOT,data)
+        val details = SessionDetails("Projekt","Test","Opis")
+        store.updateDetails(s.id,details)
+        // The JVM store only accepts the bounded JPEG container; Android normalizes the pixels.
+        val bytes = byteArrayOf(0xff.toByte(),0xd8.toByte(),1,2,0xff.toByte(),0xd9.toByte())
+        assertNotNull(store.writePhoto(s.id,bytes).photoRevision)
+        assertArrayEquals(bytes,MeasurementStore(dir).readPhoto(s.id))
+        assertEquals(details,store.load(s.id).summary.details)
+        assertEquals(data,store.load(s.id).readings)
+        assertTrue(runCatching { store.writePhoto(s.id, byteArrayOf(1,2,3)) }.isFailure)
+        assertArrayEquals(bytes,store.readPhoto(s.id))
+        assertNull(store.deletePhoto(s.id).photoRevision)
+        assertNull(store.readPhoto(s.id))
+        assertEquals(data,store.load(s.id).readings)
+        store.writePhoto(s.id,bytes)
+        assertTrue(store.delete(s.id))
+        assertTrue(dir.listFiles()!!.isEmpty())
+    }
+
     @Test fun markersMustReferToActualSamples() {
         val store = MeasurementStore(folder.newFolder())
         val s = store.save(RecordKind.SERIES, listOf(sample(1000,1.0), sample(3000,3.0)))

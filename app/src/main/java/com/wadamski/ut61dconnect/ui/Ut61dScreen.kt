@@ -141,6 +141,18 @@ fun Ut61dScreen(
         if (uiState.autoCapture.active) "AUTO • oczekiwanie" else null,
         if (advancedMode) uiState.passFailResult?.status?.label else null
     ).joinToString(" • ").takeIf { it.isNotBlank() }
+    var pendingPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPhotoExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val id = pendingPhotoId
+        pendingPhotoId = null
+        if (uri != null && id != null) viewModel.importSessionPhoto(id, uri)
+    }
+    val photoExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
+        val id = pendingPhotoExportId
+        pendingPhotoExportId = null
+        if (uri != null && id != null) viewModel.exportSessionPhoto(id, uri)
+    }
     var pendingJsonId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -509,7 +521,12 @@ fun Ut61dScreen(
 
     uiState.openedRecord?.let { record ->
         SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng, advancedMode = advancedMode,
-            onUpdateDetails = { viewModel.updateSession(record.summary.id, it) }, onExportJson = exportJson)
+            onUpdateDetails = { viewModel.updateSession(record.summary.id, it) }, onExportJson = exportJson,
+            photoBusy = uiState.photoBusy,
+            onSelectPhoto = { pendingPhotoId = record.summary.id; photoPicker.launch("image/*") },
+            onRemovePhoto = { viewModel.deleteSessionPhoto(record.summary.id) },
+            onExportPhoto = { pendingPhotoExportId = record.summary.id; photoExporter.launch("UT61D_${record.summary.savedAt}.jpg") },
+            loadPhoto = { viewModel.loadSessionPhoto(record.summary.id) })
     }
 
     if (chartExpanded) {
