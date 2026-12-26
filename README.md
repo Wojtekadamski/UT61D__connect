@@ -1,5 +1,7 @@
 # UT61D+ Connect
 
+<img src="docs/icon.webp" width="128" alt="Ikona UT61D+ Connect" />
+
 Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61D+** przez USB OTG. Umożliwia odczyt pomiarów na żywo, wizualizację przebiegów, rejestrowanie serii oraz analizę i eksport danych bez komputera.
 
 **Technologie:** Kotlin · Jetpack Compose · Material 3 · Android USB Host API · Coroutines · StateFlow
@@ -29,6 +31,15 @@ Natywna aplikacja na Androida do komunikacji z multimetrem cyfrowym **UNI-T UT61
 - Adapter OTG umożliwiający transmisję danych, jeśli wymagany przez urządzenie.
 
 Działanie odczytu napięcia DC na baterii zostało potwierdzone na rzeczywistym mierniku z kablem CH9329. Pozostałe tryby i nowsze funkcje wymagają dalszych prób na sprzęcie. Przewody z prawdziwym portem szeregowym mogą korzystać z biblioteki USB Serial; nie zaimplementowano oddzielnych transportów HID CP2110 ani CH9325.
+
+## Pobierz aplikację (APK)
+
+**[Najnowsze wydanie APK](https://github.com/Wojtekadamski/UT61D__connect/releases/latest)**
+Po poprawnym zakończeniu automatycznej kompilacji na GitHub Actions wydanie zawiera instalowalny `UT61D-Connect.apk` oraz plik sumy kontrolnej SHA-256. Pobierz APK na telefon lub tablet z Androidem i otwórz go w systemowym instalatorze; może być potrzebne zezwolenie na instalację aplikacji z wybranego źródła.
+
+APK jest wersją testową z podpisem debug, nie wydaniem Google Play. Podpis może być inny niż w aplikacji zainstalowanej z Android Studio lub poprzedniej kompilacji CI. Android w takim przypadku nie pozwoli na aktualizację w miejscu. Przed ewentualnym odinstalowaniem **wyeksportuj ważne zapisane pomiary do CSV**, ponieważ odinstalowanie usuwa prywatne archiwum.
+
+Stan kompilacji: [GitHub Actions](https://github.com/Wojtekadamski/UT61D__connect/actions/workflows/android-apk.yml).
 
 ## Uruchomienie
 
