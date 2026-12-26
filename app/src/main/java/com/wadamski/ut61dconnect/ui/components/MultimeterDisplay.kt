@@ -129,7 +129,11 @@ fun MultimeterDisplay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isConnected) "UNI-T UT61D+ POŁĄCZONY" else "ROZŁĄCZONY",
+                    text = when {
+                        !isConnected -> "ROZŁĄCZONY"
+                        reading == null -> "USB OTWARTE • BRAK DANYCH"
+                        else -> "UNI-T UT61D+ • ODBIÓR"
+                    },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isConnected) Color(0xFF00E676) else Color(0xFFFF5252)

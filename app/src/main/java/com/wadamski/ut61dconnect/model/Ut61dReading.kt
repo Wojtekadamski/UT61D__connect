@@ -17,5 +17,6 @@ data class Ut61dReading(
     val isLowBattery: Boolean = false,
     val rawAscii: String = "",
     val rawHex: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val measurementMode: Int? = null
 )

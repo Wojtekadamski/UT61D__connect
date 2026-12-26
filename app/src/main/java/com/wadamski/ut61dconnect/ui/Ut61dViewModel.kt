@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 data class Ut61dUiState(
     val deviceList: List<UsbDeviceItem> = emptyList(),
@@ -38,10 +40,20 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         scanDevices()
+        viewModelScope.launch {
+            while (isActive) {
+                delay(500)
+                _uiState.update { state ->
+                    if (state.latestReading != null &&
+                        System.currentTimeMillis() - state.latestReading.timestamp > 5000
+                    ) state.copy(latestReading = null) else state
+                }
+            }
+        }
 
         viewModelScope.launch {
             usbSerialManager.isConnected.collect { connected ->
-                _uiState.update { it.copy(isConnected = connected) }
+                _uiState.update { it.copy(isConnected = connected, latestReading = if (connected) it.latestReading else null) }
             }
         }
 
@@ -78,12 +90,21 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 devices.firstOrNull { it.isKnownWchOrUnitDevice }?.deviceName ?: devices.firstOrNull()?.deviceName
             }
-            state.copy(deviceList = devices, selectedDeviceName = selected)
+            val hid = devices.firstOrNull { it.deviceName == selected }?.let {
+                UsbSerialManager.isCh9329(it.vendorId, it.productId)
+            } == true
+            state.copy(deviceList = devices, selectedDeviceName = selected, baudRate = if (hid) 9600 else state.baudRate)
         }
     }
 
     fun selectDevice(deviceName: String) {
-        _uiState.update { it.copy(selectedDeviceName = deviceName) }
+        if (_uiState.value.selectedDeviceName != deviceName && _uiState.value.isConnected) disconnect()
+        _uiState.update { state ->
+            val hid = state.deviceList.firstOrNull { it.deviceName == deviceName }?.let {
+                UsbSerialManager.isCh9329(it.vendorId, it.productId)
+            } == true
+            state.copy(selectedDeviceName = deviceName, baudRate = if (hid) 9600 else state.baudRate)
+        }
     }
 
     fun setBaudRate(baudRate: Int) {
@@ -93,14 +114,15 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun connectSelectedDevice() {
+    fun connectSelectedDevice(requestedName: String? = null) {
         val deviceName = _uiState.value.selectedDeviceName ?: return
+        if (requestedName != null && requestedName != deviceName) return
         val device = usbSerialManager.getUsbDevice(deviceName) ?: return
         val baudRate = _uiState.value.baudRate
 
-        viewModelScope.launch {
-            usbSerialManager.connect(device, baudRate)
-        }
+        clearStats()
+        _uiState.update { it.copy(latestReading = null) }
+        usbSerialManager.connect(device, baudRate)
     }
 
     fun disconnect() {
@@ -125,23 +147,25 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun onNewReading(reading: Ut61dReading) {
         _uiState.update { state ->
-            val newHistory = (listOf(reading) + state.readingHistory).take(100)
+            val previous = state.readingHistory.firstOrNull()
+            val sameMode = previous == null ||
+                (previous.measurementMode == reading.measurementMode && previous.unit == reading.unit &&
+                    previous.isAc == reading.isAc && previous.isDc == reading.isDc)
+            val history = if (sameMode) state.readingHistory else emptyList()
+            val newHistory = (listOf(reading) + history).take(100)
             val newTotal = state.totalPackets + 1
 
-            var newMin = state.minReading
-            var newMax = state.maxReading
-            var newAvg = state.avgReading
+            var newMin = if (sameMode) state.minReading else null
+            var newMax = if (sameMode) state.maxReading else null
 
             val numVal = reading.value
             if (numVal != null) {
                 newMin = if (newMin == null) numVal else minOf(newMin, numVal)
                 newMax = if (newMax == null) numVal else maxOf(newMax, numVal)
 
-                val validValues = newHistory.mapNotNull { it.value }
-                if (validValues.isNotEmpty()) {
-                    newAvg = validValues.average()
-                }
             }
+            // Average is over the bounded 100-reading history.
+            val newAvg = newHistory.mapNotNull { it.value }.takeIf { it.isNotEmpty() }?.average()
 
             state.copy(
                 latestReading = reading,
@@ -155,7 +179,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        usbSerialManager.close()
         super.onCleared()
-        usbSerialManager.disconnect()
     }
 }

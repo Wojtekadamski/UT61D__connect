@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.wadamski.ut61dconnect.usb.UsbSerialManager
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.ui.components.MultimeterDisplay
@@ -77,9 +78,18 @@ fun Ut61dScreen(
     var baudDropdownExpanded by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
-        val filter = IntentFilter(ACTION_USB_PERMISSION)
+        val filter = IntentFilter(ACTION_USB_PERMISSION).apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
+                    intent?.action == UsbManager.ACTION_USB_DEVICE_DETACHED
+                ) {
+                    viewModel.scanDevices()
+                    return
+                }
                 if (intent?.action == ACTION_USB_PERMISSION) {
                     val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
@@ -91,7 +101,7 @@ fun Ut61dScreen(
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
                     if (granted && device != null) {
                         Toast.makeText(context, "Zezwolono na dostęp do USB!", Toast.LENGTH_SHORT).show()
-                        viewModel.connectSelectedDevice()
+                        viewModel.connectSelectedDevice(device.deviceName)
                     } else {
                         Toast.makeText(context, "Odmowa dostępu do USB.", Toast.LENGTH_SHORT).show()
                     }
@@ -152,6 +162,9 @@ fun Ut61dScreen(
 
             ControlsToolbar(
                 baudRate = uiState.baudRate,
+                fixedHid = uiState.deviceList.firstOrNull { it.deviceName == uiState.selectedDeviceName }?.let {
+                    UsbSerialManager.isCh9329(it.vendorId, it.productId)
+                } == true,
                 isConnected = uiState.isConnected,
                 baudDropdownExpanded = baudDropdownExpanded,
                 onBaudExpandedChange = { baudDropdownExpanded = it },
@@ -276,7 +289,7 @@ private fun DeviceSelectionSection(
                             }
                             if (isSelected) {
                                 OutlinedButton(onClick = { onRequestPermission(item.deviceName) }) {
-                                    Text("Nagraj uprawnienia", fontSize = 11.sp)
+                                    Text("Uprawnienia USB", fontSize = 11.sp)
                                 }
                             }
                         }
@@ -290,6 +303,7 @@ private fun DeviceSelectionSection(
 @Composable
 private fun ControlsToolbar(
     baudRate: Int,
+    fixedHid: Boolean,
     isConnected: Boolean,
     baudDropdownExpanded: Boolean,
     onBaudExpandedChange: (Boolean) -> Unit,
@@ -304,11 +318,11 @@ private fun ControlsToolbar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            OutlinedButton(onClick = { onBaudExpandedChange(true) }) {
-                Text("Prędkość: $baudRate 8N1")
+            OutlinedButton(onClick = { onBaudExpandedChange(true) }, enabled = !fixedHid) {
+                Text(if (fixedHid) "HID • 9600 8N1" else "Prędkość: $baudRate 8N1")
             }
             DropdownMenu(
-                expanded = baudDropdownExpanded,
+                expanded = baudDropdownExpanded && !fixedHid,
                 onDismissRequest = { onBaudExpandedChange(false) }
             ) {
                 listOf(9600, 19200, 2400, 115200).forEach { speed ->
@@ -366,7 +380,7 @@ private fun StatisticsCard(
         ) {
             StatItem(label = "MIN", value = min?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
             StatItem(label = "MAX", value = max?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
-            StatItem(label = "ŚREDNIA", value = avg?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
+            StatItem(label = "ŚR. (100)", value = avg?.let { String.format(Locale.US, "%.3f %s", it, unit) } ?: "---")
             StatItem(label = "RAMKI", value = packets.toString())
         }
     }
@@ -465,7 +479,7 @@ private fun RawConsoleSection(
                     text = line,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = if (line.startsWith("RAW")) Color(0xFF80CBC4) else Color(0xFFC3E88D)
+                    color = if (line.startsWith("RAW") || line.startsWith("HID") || line.startsWith("UART")) Color(0xFF80CBC4) else Color(0xFFC3E88D)
                 )
             }
         }

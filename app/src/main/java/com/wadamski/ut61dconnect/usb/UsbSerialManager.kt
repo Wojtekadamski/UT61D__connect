@@ -2,242 +2,218 @@ package com.wadamski.ut61dconnect.usb
 
 import android.content.Context
 import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import android.util.Log
-import com.hoho.android.usbserial.driver.Ch34xSerialDriver
-import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.Ut61dReading
-import com.wadamski.ut61dconnect.parser.Ut61dParser
+import com.wadamski.ut61dconnect.parser.Ut61PlusParser
+import com.wadamski.ut61dconnect.parser.Ut61PlusParser.Companion.hex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 class UsbSerialManager(context: Context) {
-
     companion object {
         private const val TAG = "UsbSerialManager"
-        private const val READ_WAIT_MILLIS = 500
         private const val WCH_VENDOR_ID = 0x1A86
+        private const val CH9329_PRODUCT_ID = 0xE429
+        private const val POLL_INTERVAL_MS = 1000L
+        private const val WARNING_INTERVAL_MS = 5000L
+        fun isCh9329(vid: Int, pid: Int) = vid == WCH_VENDOR_ID && pid == CH9329_PRODUCT_ID
     }
 
-    private val usbManager: UsbManager =
-        context.getSystemService(Context.USB_SERVICE) as UsbManager
-
-    private val parser = Ut61dParser()
-    private val scope = CoroutineScope(Dispatchers.IO + Job())
-    private var readJob: Job? = null
-
-    private var currentPort: UsbSerialPort? = null
-    private var currentConnection: UsbDeviceConnection? = null
+    private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val connectionMutex = Mutex()
+    private var sessionJob: Job? = null
+    private var generation = 0L
 
     private val _connectedDevice = MutableStateFlow<UsbDevice?>(null)
-    val connectedDevice: StateFlow<UsbDevice?> = _connectedDevice.asStateFlow()
-
+    val connectedDevice = _connectedDevice.asStateFlow()
     private val _isConnected = MutableStateFlow(false)
-    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
-
+    val isConnected = _isConnected.asStateFlow()
     private val _readingsFlow = MutableSharedFlow<Ut61dReading>(extraBufferCapacity = 64)
-    val readingsFlow: SharedFlow<Ut61dReading> = _readingsFlow.asSharedFlow()
-
+    val readingsFlow = _readingsFlow.asSharedFlow()
     private val _logsFlow = MutableSharedFlow<String>(extraBufferCapacity = 128)
-    val logsFlow: SharedFlow<String> = _logsFlow.asSharedFlow()
-
+    val logsFlow = _logsFlow.asSharedFlow()
     private val _rawHexFlow = MutableSharedFlow<String>(extraBufferCapacity = 64)
-    val rawHexFlow: SharedFlow<String> = _rawHexFlow.asSharedFlow()
+    val rawHexFlow = _rawHexFlow.asSharedFlow()
 
-    /**
-     * Scans and returns all connected USB devices.
-     */
-    fun scanDevices(): List<UsbDeviceItem> {
-        val deviceList = usbManager.deviceList.values.toList()
-        return deviceList.map { dev ->
-            val isWch = dev.vendorId == WCH_VENDOR_ID
-            UsbDeviceItem(
-                deviceName = dev.deviceName,
-                vendorId = dev.vendorId,
-                productId = dev.productId,
-                manufacturerName = dev.manufacturerName ?: "Unknown",
-                productName = dev.productName ?: dev.deviceName,
-                isKnownWchOrUnitDevice = isWch
-            )
-        }
+    fun scanDevices(): List<UsbDeviceItem> = usbManager.deviceList.values.map { dev ->
+        UsbDeviceItem(
+            deviceName = dev.deviceName,
+            vendorId = dev.vendorId,
+            productId = dev.productId,
+            manufacturerName = runCatching { dev.manufacturerName }.getOrNull() ?: "Unknown",
+            productName = runCatching { dev.productName }.getOrNull() ?: dev.deviceName,
+            isKnownWchOrUnitDevice = dev.vendorId == WCH_VENDOR_ID
+        )
     }
 
-    fun getUsbDevice(deviceName: String): UsbDevice? {
-        return usbManager.deviceList[deviceName]
-    }
+    fun getUsbDevice(deviceName: String): UsbDevice? = usbManager.deviceList[deviceName]
 
-    private fun getCustomProber(): UsbSerialProber {
-        val probeTable = UsbSerialProber.getDefaultProbeTable()
-        probeTable.addProduct(WCH_VENDOR_ID, 0x7523, Ch34xSerialDriver::class.java)
-        probeTable.addProduct(WCH_VENDOR_ID, 0x5523, Ch34xSerialDriver::class.java)
-        probeTable.addProduct(WCH_VENDOR_ID, 0xE008, Ch34xSerialDriver::class.java)
-        return UsbSerialProber(probeTable)
-    }
-
-    /**
-     * Connects to specified USB device with given baud rate.
-     */
-    fun connect(device: UsbDevice, baudRate: Int = 9600): Boolean {
-        disconnect()
-
-        val prober = getCustomProber()
-        var driver: UsbSerialDriver? = prober.probeDevice(device)
-
-        if (driver == null) {
-            log("Brak sterownika w tabeli próbnika dla ${device.deviceName}. Próba podpięcia sterownika Ch34xSerialDriver...")
-            driver = Ch34xSerialDriver(device)
-        }
-
-        val connection = usbManager.openDevice(device)
-        if (connection == null) {
-            log("Błąd: Nie udało się otworzyć urządzenia USB (brak uprawnień lub błąd I/O).")
-            return false
-        }
-
-        val port = driver.ports.firstOrNull()
-        if (port == null) {
-            log("Błąd: Brak dostępnych portów USB w sterowniku.")
-            connection.close()
-            return false
-        }
-
-        try {
-            port.open(connection)
-            port.setParameters(
-                baudRate,
-                8,
-                UsbSerialPort.STOPBITS_1,
-                UsbSerialPort.PARITY_NONE
-            )
-
-            // CRITICAL STEP FOR UNI-T OPTICAL CABLE: Power up the IR optocoupler via DTR and RTS
-            port.dtr = true
-            port.rts = true
-
-            currentPort = port
-            currentConnection = connection
-            _connectedDevice.value = device
-            _isConnected.value = true
-
-            log("Połączono z urządzeniem USB: ${device.productName ?: device.deviceName} przy $baudRate baud. Linie DTR/RTS aktywne (zasilanie opto-kabla).")
-
-            if (device.vendorId == WCH_VENDOR_ID) {
-                sendCh9329BaudConfig(port, baudRate)
-            }
-
-            parser.reset()
-            startReadingLoop()
-            return true
-        } catch (e: Exception) {
-            Log.e(TAG, "Error connecting USB serial port", e)
-            log("Błąd inicjalizacji połączenia USB Serial: ${e.message}")
-            try {
-                port.close()
-            } catch (_: Exception) {}
-            connection.close()
-            return false
-        }
-    }
-
-    private fun sendCh9329BaudConfig(port: UsbSerialPort, baudRate: Int) {
-        try {
-            val packet = ByteArray(64)
-            packet[0] = 0x57.toByte()
-            packet[1] = 0xAB.toByte()
-            packet[2] = 0x00.toByte()
-            packet[3] = 0x22.toByte()
-            packet[4] = 0x07.toByte()
-
-            packet[5] = (baudRate and 0xFF).toByte()
-            packet[6] = ((baudRate shr 8) and 0xFF).toByte()
-            packet[7] = ((baudRate shr 16) and 0xFF).toByte()
-            packet[8] = ((baudRate shr 24) and 0xFF).toByte()
-
-            packet[9] = 0x00.toByte()
-            packet[10] = 0x00.toByte()
-            packet[11] = 0x00.toByte()
-
-            port.write(packet, 100)
-            log("Wysłano pakiet konfiguracyjny CH9329 UART ($baudRate baud).")
-        } catch (e: Exception) {
-            log("Informacja CH9329: Pominięto ramkę konfiguracyjną (${e.message}).")
-        }
-    }
-
-    private fun startReadingLoop() {
-        readJob?.cancel()
-        readJob = scope.launch {
-            val buffer = ByteArray(1024)
-            log("Rozpoczęto pętlę nasłuchiwania danych USB...")
-            while (isActive && _isConnected.value) {
-                val port = currentPort ?: break
+    @Synchronized
+    fun connect(device: UsbDevice, baudRate: Int = 9600) {
+        sessionJob?.cancel()
+        val token = ++generation
+        _isConnected.value = false
+        _connectedDevice.value = null
+        sessionJob = scope.launch {
+            connectionMutex.withLock {
                 try {
-                    val len = port.read(buffer, READ_WAIT_MILLIS)
-                    if (len > 0) {
-                        val hexStr = buffer.take(len).joinToString(" ") { String.format("%02X", it) }
-                        _rawHexFlow.emit("RAW [$len B]: $hexStr")
-
-                        val readings = parser.feedBytes(buffer, len)
-                        for (reading in readings) {
-                            _readingsFlow.emit(reading)
-                            log("Pomiar: ${reading.formattedValue} ${reading.unit} [${reading.rawAscii.trim()}]")
-                        }
+                    if (!usbManager.hasPermission(device)) throw IOException("Brak uprawnień USB.")
+                    if (isCh9329(device.vendorId, device.productId)) {
+                        runHid(device, token)
+                    } else {
+                        runSerial(device, baudRate, token)
                     }
-                } catch (e: IOException) {
-                    if (isActive) {
-                        log("Błąd odczytu z portu USB Serial: ${e.message}")
-                    }
-                    break
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    log("Wyjątek podczas odczytu USB: ${e.message}")
+                    Log.e(TAG, "USB session failed", e)
+                    if (isCurrent(token)) log("Błąd połączenia USB: ${e.message}")
+                } finally {
+                    clearConnection(token)
                 }
             }
         }
     }
 
-    fun disconnect() {
-        readJob?.cancel()
-        readJob = null
+    private suspend fun runHid(device: UsbDevice, token: Long) {
+        val connection = usbManager.openDevice(device) ?: throw IOException("Nie udało się otworzyć USB.")
+        try {
+            Ch9329HidTransport(connection, device, ::log).use { hid ->
+                if (!markConnected(token, device)) return
+                log("Połączono USB HID CH9329 (1A86:E429), 9600 8N1. Oczekiwanie na miernik.")
+                pollMeasurements(device, token,
+                    send = { hid.write(it) },
+                    read = {
+                        hid.read()?.let { report ->
+                            _rawHexFlow.emit("HID RX [${report.size} B]: ${report.hex()}")
+                            Ch9329Report.decode(report) ?: run {
+                                log("Nieprawidłowa długość raportu CH9329.")
+                                null
+                            }
+                        }
+                    })
+            }
+        } finally {
+            // Covers transport constructor failure before the use block.
+            runCatching { connection.close() }
+        }
+    }
 
-        currentPort?.let {
-            try {
-                it.dtr = false
-                it.rts = false
-                it.close()
-            } catch (e: Exception) {
-                Log.e(TAG, "Error closing serial port", e)
+    private suspend fun runSerial(device: UsbDevice, baudRate: Int, token: Long) {
+        val driver = UsbSerialProber.getDefaultProber().probeDevice(device)
+            ?: throw IOException("Nieobsługiwane USB VID/PID; nie wymuszam CH34x.")
+        val port = driver.ports.firstOrNull() ?: throw IOException("Brak portu szeregowego.")
+        val connection = usbManager.openDevice(device) ?: throw IOException("Nie udało się otworzyć USB.")
+        try {
+            port.open(connection)
+            port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+            // Conventional USB-UART adapters may not expose these signals.
+            runCatching { port.dtr = true }
+            runCatching { port.rts = true }
+            if (!markConnected(token, device)) return
+            log("Połączono port szeregowy $baudRate 8N1. Oczekiwanie na miernik.")
+            val buffer = ByteArray(1024)
+            pollMeasurements(device, token,
+                send = { port.write(it, 500) },
+                read = {
+                    val count = port.read(buffer, 200)
+                    if (count > 0) buffer.copyOf(count) else null
+                })
+        } finally {
+            runCatching { port.close() }
+            runCatching { connection.close() }
+        }
+    }
+
+    private suspend fun pollMeasurements(
+        device: UsbDevice,
+        token: Long,
+        send: (ByteArray) -> Unit,
+        read: suspend () -> ByteArray?
+    ) {
+        val parser = Ut61PlusParser()
+        val command = Ut61PlusParser.measurementRequest()
+        var nextPoll = 0L
+        var lastValid = SystemClock.elapsedRealtime()
+        var lastWarning = lastValid
+        while (scope.isActive && isCurrent(token)) {
+            if (usbManager.deviceList[device.deviceName] == null) throw IOException("Kabel odłączony.")
+            val now = SystemClock.elapsedRealtime()
+            if (now >= nextPoll) {
+                send(command)
+                _rawHexFlow.emit("UART TX: ${command.hex()}")
+                nextPoll = now + POLL_INTERVAL_MS
+            }
+            val payload = read()
+            if (!isCurrent(token)) break
+            if (payload != null && payload.isNotEmpty()) {
+                _rawHexFlow.emit("UART RX [${payload.size} B]: ${payload.hex()}")
+                for (reading in parser.feedBytes(payload)) {
+                    if (!isCurrent(token)) break
+                    lastValid = SystemClock.elapsedRealtime()
+                    _readingsFlow.emit(reading)
+                    log("Pomiar: ${reading.formattedValue} ${reading.unit}")
+                }
+            }
+            val after = SystemClock.elapsedRealtime()
+            if (after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
+                log("USB otwarte, brak poprawnych ramek pomiarowych. Sprawdź symbol USB i kabel optyczny miernika.")
+                lastWarning = after
             }
         }
-        currentPort = null
+    }
 
-        currentConnection?.let {
-            try {
-                it.close()
-            } catch (e: Exception) {
-                Log.e(TAG, "Error closing USB connection", e)
-            }
-        }
-        currentConnection = null
+    @Synchronized
+    private fun isCurrent(token: Long) = generation == token
 
-        if (_isConnected.value) {
-            _isConnected.value = false
+    @Synchronized
+    private fun markConnected(token: Long, device: UsbDevice): Boolean {
+        if (generation != token) return false
+        _connectedDevice.value = device
+        _isConnected.value = true
+        return true
+    }
+
+    @Synchronized
+    private fun clearConnection(token: Long) {
+        if (generation == token) {
             _connectedDevice.value = null
-            log("Rozłączono połączenie USB.")
+            _isConnected.value = false
         }
+    }
+
+    @Synchronized
+    fun disconnect() {
+        ++generation
+        sessionJob?.cancel()
+        sessionJob = null
+        _connectedDevice.value = null
+        _isConnected.value = false
+        log("Rozłączono połączenie USB.")
+    }
+
+    fun close() {
+        disconnect()
+        scope.cancel()
     }
 
     private fun log(msg: String) {
