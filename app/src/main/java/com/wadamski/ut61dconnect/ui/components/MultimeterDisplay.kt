@@ -35,7 +35,8 @@ fun MultimeterDisplay(
     isConnected: Boolean,
     modifier: Modifier = Modifier,
     measurementPaused: Boolean = false,
-    onExpand: (() -> Unit)? = null
+    onExpand: (() -> Unit)? = null,
+    autoHeld: Boolean = false
 ) {
     val displayBgColor = Color(0xFF0F1A15)
     val lcdAmberColor = Color(0xFFFFB300)
@@ -66,7 +67,9 @@ fun MultimeterDisplay(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (reading?.isHold == true) {
+                    if (autoHeld) {
+                        BadgeItem(text = "AUTO HOLD", active = true, activeColor = lcdAmberColor, inactiveColor = lcdInactiveColor)
+                    } else if (reading?.isHold == true) {
                         BadgeItem(text = "HOLD", active = true, activeColor = Color(0xFFFF5252), inactiveColor = lcdInactiveColor)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
@@ -130,6 +133,7 @@ fun MultimeterDisplay(
             val continuity = reading?.continuityStatus()
             if (isConnected && continuity != null) {
                 val (indicatorColor, label) = when {
+                    autoHeld -> Color(0xFFFFB300) to "CIĄGŁOŚĆ • AUTO HOLD"
                     measurementPaused -> Color(0xFFFFB300) to "CIĄGŁOŚĆ • PAUZA"
                     reading?.isHold == true -> Color(0xFFFFB300) to "CIĄGŁOŚĆ • HOLD"
                     continuity == ContinuityStatus.CLOSED -> Color(0xFF00E676) to "CIĄGŁOŚĆ • OK"
@@ -153,6 +157,7 @@ fun MultimeterDisplay(
                 Text(
                     text = when {
                         !isConnected -> "ROZŁĄCZONY"
+                        autoHeld -> "AUTO HOLD • ZAMROŻONY ODCZYT"
                         measurementPaused -> "POMIARY WSTRZYMANE"
                         reading == null -> "USB OTWARTE • BRAK DANYCH"
                         else -> "UNI-T UT61D+ • ODBIÓR"

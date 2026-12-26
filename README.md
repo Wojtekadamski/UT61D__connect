@@ -146,6 +146,12 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 - W panelu pomiarów wybierz **Więcej → Profile pomiarów**. Zapisz bieżącą konfigurację rejestratora i opcjonalnie alarmu oraz testu stabilności pod własną nazwą. Profile są przechowywane lokalnie; wczytanie ustawia parametry, ale nie uzbraja automatycznie alarmu i nie zaczyna nagrywania. Najpierw zakończ aktywny alarm lub zapis.
 - **Więcej → Test stabilności** pozwala podać okno 3–60 s i maksymalną dopuszczalną różnicę MAX−MIN w jednostce odczytu. Stabilność jest potwierdzana tylko dla pełnego okna z co najmniej trzema rzeczywistymi, ważnymi próbkami; zmiana funkcji, HOLD, OL lub przerwy nie potwierdzają stabilności. Przeliczenia kompatybilnych jednostek działają automatycznie. Nie jest to pomiar dokładności urządzenia.
 
+### Testy pomiarowe (tryb zaawansowany → Więcej)
+
+- **PASS/FAIL**: podaj wartość nominalną i tolerancję procentową lub bezwzględną. Wynik obliczany jest z aktualnych, zgodnych odczytów, także po zmianie zakresu.
+- **Auto Hold / Auto Snapshot**: ustaw czas stabilności i dopuszczalny MAX−MIN; uzbrój jeden automatyczny pomiar. Tylko nowe rzeczywiste próbki po uzbrojeniu mogą wyzwolić akcję. Auto Hold zamraża wyłącznie odczyt na ekranie (USB, alarmy i rejestrator nadal działają); Auto Snapshot zapisuje dokładną ramkę do archiwum. Użyj „Wznów wyświetlacz”, aby wrócić do odczytu na żywo. W razie błędu możesz ponowić zapis.
+- **Odniesienie**: zapisz aktualny odczyt i obserwuj różnicę oraz procent odchylenia bez zmieniania surowych danych. Dla kompensacji przewodów w trybie Ω odłącz badany obwód od zasilania i zmierz same zwarte przewody; sprzętowy REL musi być wyłączony. To obliczenie pomocnicze, nie kalibracja.
+
 ### Zapis i eksport
 
 - **Snapshot** zapisuje pojedynczy ostatni odczyt.

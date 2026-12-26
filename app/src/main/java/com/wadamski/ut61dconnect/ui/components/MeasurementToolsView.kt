@@ -32,7 +32,9 @@ fun MeasurementToolsBar(
     onRecorder: () -> Unit,
     onProfiles: (() -> Unit)? = null,
     onStability: (() -> Unit)? = null,
-    stabilitySummary: String? = null
+    onTests: (() -> Unit)? = null,
+    stabilitySummary: String? = null,
+    testSummary: String? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
@@ -47,15 +49,17 @@ fun MeasurementToolsBar(
                 Text(if (recorder.active) "REC • " + formatRemaining(recorder.remainingSeconds) else "Rejestrator",
                     fontSize = 12.sp)
             }
-            if (onProfiles != null || onStability != null) Box {
+            if (onProfiles != null || onStability != null || onTests != null) Box {
                 TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Więcej", fontSize = 12.sp) }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     if (onProfiles != null) DropdownMenuItem(text = { Text("Profile pomiarów") }, onClick = { expanded = false; onProfiles() })
                     if (onStability != null) DropdownMenuItem(text = { Text("Test stabilności") }, onClick = { expanded = false; onStability() })
+                    if (onTests != null) DropdownMenuItem(text = { Text("Testy pomiarowe") }, onClick = { expanded = false; onTests() })
                 }
             }
         }
         if (!stabilitySummary.isNullOrBlank()) Text(stabilitySummary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!testSummary.isNullOrBlank()) Text(testSummary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (recorder.pending || recorder.phase == RecorderPhase.SAVED || recorder.phase == RecorderPhase.EMPTY) {
             Text(recorderLabel(recorder), fontSize = 11.sp,
                 color = if (recorder.phase == RecorderPhase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

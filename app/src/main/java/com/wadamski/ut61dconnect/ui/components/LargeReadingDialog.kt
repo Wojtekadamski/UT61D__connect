@@ -27,6 +27,8 @@ fun LargeReadingDialog(
     automationStatus: String?,
     alarmActive: Boolean,
     canSnapshot: Boolean,
+    autoHeld: Boolean = false,
+    onReleaseHold: () -> Unit = {},
     onTogglePause: () -> Unit,
     onSnapshot: () -> Unit,
     onDismiss: () -> Unit
@@ -77,16 +79,18 @@ fun LargeReadingDialog(
                         }
                         Text(when {
                             !connected -> "ROZŁĄCZONY"
+                            autoHeld -> "AUTO HOLD – ZAMROŻONY ODCZYT"
                             paused -> "PAUZA POMIARÓW"
                             reading == null -> "BRAK AKTUALNEGO ODCZYTU"
                             else -> "ODCZYT NA ŻYWO"
-                        }, color = if (connected && reading != null && !paused) Color(0xFF64FFDA) else Color(0xFFFFB300),
+                        }, color = if (connected && reading != null && !paused && !autoHeld) Color(0xFF64FFDA) else Color(0xFFFFB300),
                             fontWeight = FontWeight.Bold)
                         if (!automationStatus.isNullOrBlank()) {
                             Text(automationStatus, color = if (alarmActive) Color(0xFFFF5252) else Color(0xFFE0F2F1),
                                 fontWeight = FontWeight.Bold)
                         }
                     }
+                    if (autoHeld) TextButton(onClick = onReleaseHold) { Text("Wznów wyświetlacz", color = Color(0xFFFFB300)) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onTogglePause, enabled = connected, modifier = Modifier.weight(1f)) {
                             Text(if (paused) "Wznów" else "Pauza", color = Color(0xFFE0F2F1))

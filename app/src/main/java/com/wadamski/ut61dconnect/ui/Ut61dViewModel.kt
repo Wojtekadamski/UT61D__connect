@@ -20,6 +20,14 @@ import com.wadamski.ut61dconnect.model.MeasurementProfile
 import com.wadamski.ut61dconnect.model.StabilityConfig
 import com.wadamski.ut61dconnect.model.StabilityStatus
 import com.wadamski.ut61dconnect.model.StabilityResult
+import com.wadamski.ut61dconnect.model.PassFailConfig
+import com.wadamski.ut61dconnect.model.PassFailResult
+import com.wadamski.ut61dconnect.model.ReferenceMeasurement
+import com.wadamski.ut61dconnect.model.RelativeMeasurement
+import com.wadamski.ut61dconnect.model.AutoCaptureConfig
+import com.wadamski.ut61dconnect.model.AutoCaptureSession
+import com.wadamski.ut61dconnect.model.AutoCaptureStatus
+import com.wadamski.ut61dconnect.model.AutoCapturePhase
 import com.wadamski.ut61dconnect.model.evaluate
 import com.wadamski.ut61dconnect.model.AlarmStatus
 import com.wadamski.ut61dconnect.model.MeasurementKey
@@ -83,6 +91,12 @@ data class Ut61dUiState(
     val profiles: List<MeasurementProfile> = emptyList(),
     val stabilityConfig: StabilityConfig? = null,
     val stabilityResult: StabilityResult? = null,
+    val passFailConfig: PassFailConfig? = null,
+    val passFailResult: PassFailResult? = null,
+    val reference: ReferenceMeasurement? = null,
+    val relativeResult: RelativeMeasurement? = null,
+    val autoCapture: AutoCaptureStatus = AutoCaptureStatus(),
+    val heldReading: Ut61dReading? = null,
     val alarmStatus: AlarmStatus = AlarmStatus.OFF,
     val alarmEvents: List<AlarmEvent> = emptyList(),
     val recorder: RecorderStatus = RecorderStatus()
@@ -100,6 +114,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private var tone: ToneGenerator? = null
     private var alarmTracker: AlarmTracker? = null
     private var triggeredRule: AlarmRule? = null
+    private var autoCaptureSession: AutoCaptureSession? = null
+    private var pendingAutoSnapshot: Ut61dReading? = null
     private val alarmJournal = AlarmJournal(application.applicationContext)
     private val profileStore = MeasurementProfileStore(application.applicationContext)
     private var extrema: SeriesExtrema? = null
@@ -120,7 +136,9 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                         System.currentTimeMillis() - state.latestReading.timestamp > 5000
                     ) state.copy(latestReading = null,
                         alarmStatus = if (state.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF,
-                        stabilityResult = state.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) }) else state
+                        stabilityResult = state.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) },
+                        passFailResult = state.passFailConfig?.evaluate(null), relativeResult = null,
+                        autoCapture = if (state.autoCapture.active) state.autoCapture.copy(observation = StabilityResult(StabilityStatus.WAITING)) else state.autoCapture) else state
                 }
                 updateRecorderClock()
             }
@@ -132,8 +150,11 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     latestReading = if (connected) it.latestReading else null,
                     measurementPaused = if (connected) it.measurementPaused else false,
                     alarmStatus = if (!connected && it.alarmRule != null) AlarmStatus.WAITING else it.alarmStatus,
-                    stabilityResult = if (!connected) it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) } else it.stabilityResult) }
-                if (!connected) alarmTracker?.reset()
+                    stabilityResult = if (!connected) it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) } else it.stabilityResult,
+                    passFailResult = if (!connected) it.passFailConfig?.evaluate(null) else it.passFailResult,
+                    relativeResult = if (!connected) null else it.relativeResult,
+                    heldReading = if (!connected) null else it.heldReading) }
+                if (!connected) { alarmTracker?.reset(); cancelAutoCapture() }
                 if (!connected && recording != null) finishRecording("Rozłączono USB")
             }
         }
@@ -201,6 +222,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val device = usbSerialManager.getUsbDevice(deviceName) ?: return
         val baudRate = _uiState.value.baudRate
 
+        cancelAutoCapture()
         clearStats(resetCapture = false)
         alarmTracker?.reset()
         _uiState.update { it.copy(latestReading = null, measurementPaused = false,
@@ -214,11 +236,12 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearStats(resetCapture: Boolean = true) {
-        if (resetCapture) capture.clear()
+        if (resetCapture) { capture.clear(); cancelAutoCapture() }
         extrema = null
         _uiState.update {
             it.copy(
                 captureCount = capture.size,
+                heldReading = null,
                 readingHistory = emptyList(),
                 chartHistory = emptyList(),
                 stabilityResult = it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) },
@@ -239,6 +262,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         if (capture.size < MeasurementStore.MAX_CAPTURE) capture.add(reading)
         evaluateAlarm(reading)
         captureTimedReading(reading)
+        evaluateAutoCapture(reading)
         val newExtrema = (extrema ?: SeriesExtrema(MeasurementKey.from(reading))).append(reading)
         extrema = newExtrema
         _uiState.update { state ->
@@ -260,6 +284,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 readingHistory = newHistory,
                 chartHistory = nextChartHistory,
                 stabilityResult = state.stabilityConfig?.evaluate(nextChartHistory),
+                passFailResult = state.passFailConfig?.evaluate(reading),
+                relativeResult = state.reference?.difference(reading),
                 totalPackets = newTotal,
                 minReading = newMin,
                 maxReading = newMax,
@@ -272,10 +298,12 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (!state.isConnected) return
         val paused = !state.measurementPaused
+        if (paused) cancelAutoCapture()
         alarmTracker?.reset()
         _uiState.update { it.copy(measurementPaused = paused, latestReading = if (paused) it.latestReading else null,
             alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF,
-            stabilityResult = it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) }) }
+            stabilityResult = it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) },
+            passFailResult = it.passFailConfig?.evaluate(null), relativeResult = null) }
         usbSerialManager.setMeasurementsPaused(paused)
     }
 
@@ -345,6 +373,100 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopStability() {
         _uiState.update { it.copy(stabilityConfig = null, stabilityResult = null) }
+    }
+
+    /** Analysis always uses actual live frames, never the frozen display. */
+    private fun liveReading(): Ut61dReading? {
+        val state = _uiState.value
+        return state.latestReading?.takeIf {
+            state.isConnected && !state.measurementPaused && !it.isHold &&
+                it.value?.isFinite() == true && System.currentTimeMillis() - it.timestamp <= 5000
+        }
+    }
+
+    fun configurePassFail(config: PassFailConfig) {
+        val reading = liveReading()
+        if (reading == null || !config.key.compatibleWith(MeasurementKey.from(reading))) {
+            _uiState.update { it.copy(notice = "Do testu potrzebny aktualny odczyt wybranego rodzaju.") }
+            return
+        }
+        _uiState.update { it.copy(passFailConfig = config, passFailResult = config.evaluate(reading)) }
+    }
+
+    fun clearPassFail() = _uiState.update { it.copy(passFailConfig = null, passFailResult = null) }
+
+    fun captureReference() {
+        val reading = liveReading()
+        if (reading == null || reading.isRel) {
+            _uiState.update { it.copy(notice = "Wyłącz REL miernika i poczekaj na ważny odczyt.") }
+            return
+        }
+        val value = reading.value ?: return
+        val reference = ReferenceMeasurement(MeasurementKey.from(reading), value)
+        _uiState.update { it.copy(reference = reference, relativeResult = reference.difference(reading)) }
+    }
+
+    fun clearReference() = _uiState.update { it.copy(reference = null, relativeResult = null) }
+
+    fun armAutoCapture(config: AutoCaptureConfig) {
+        val reading = liveReading()
+        if (reading == null || !config.stability.key.compatibleWith(MeasurementKey.from(reading)) ||
+            _uiState.value.autoCapture.pending || _uiState.value.autoCapture.active
+        ) {
+            _uiState.update { it.copy(notice = "Poczekaj na aktualny odczyt i zakończ poprzedni test.") }
+            return
+        }
+        autoCaptureSession = AutoCaptureSession(config)
+        _uiState.update { it.copy(heldReading = null,
+            autoCapture = AutoCaptureStatus(AutoCapturePhase.ARMED, config, StabilityResult(StabilityStatus.WAITING))) }
+    }
+
+    fun cancelAutoCapture() {
+        if (autoCaptureSession != null) {
+            autoCaptureSession = null
+            _uiState.update { it.copy(autoCapture = AutoCaptureStatus()) }
+        }
+    }
+
+    fun releaseAutoHold() = _uiState.update { it.copy(heldReading = null) }
+
+    private fun evaluateAutoCapture(reading: Ut61dReading) {
+        val session = autoCaptureSession ?: return
+        val observed = session.offer(reading) ?: return
+        if (observed.captured == null) {
+            _uiState.update { it.copy(autoCapture = it.autoCapture.copy(observation = observed.stability)) }
+            return
+        }
+        autoCaptureSession = null
+        val actual = observed.captured
+        if (session.config.snapshot) pendingAutoSnapshot = actual
+        _uiState.update { state ->
+            state.copy(
+                heldReading = if (session.config.hold) actual else state.heldReading,
+                autoCapture = AutoCaptureStatus(
+                    if (session.config.snapshot) AutoCapturePhase.WAITING_SAVE else AutoCapturePhase.COMPLETE,
+                    session.config, observed.stability
+                ),
+                notice = if (session.config.hold) "Stabilny odczyt zamrożony na wyświetlaczu." else state.notice
+            )
+        }
+        drainPendingSaves()
+    }
+
+    fun retryAutoSnapshot() {
+        if (_uiState.value.autoCapture.phase == AutoCapturePhase.ERROR && pendingAutoSnapshot != null) {
+            _uiState.update { it.copy(autoCapture = it.autoCapture.copy(phase = AutoCapturePhase.WAITING_SAVE)) }
+            drainPendingSaves()
+        }
+    }
+
+    private fun drainPendingSaves() {
+        if (_uiState.value.saving) return
+        savePendingRecording()
+        val snapshot = pendingAutoSnapshot ?: return
+        if (!_uiState.value.saving && _uiState.value.autoCapture.phase == AutoCapturePhase.WAITING_SAVE) {
+            save(RecordKind.SNAPSHOT, listOf(snapshot), autoSnapshot = true)
+        }
     }
 
     fun armAlarm(rule: AlarmRule) {
@@ -529,7 +651,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveSnapshot() {
-        val reading = _uiState.value.latestReading ?: capture.lastOrNull() ?: return
+        val reading = _uiState.value.heldReading ?: _uiState.value.latestReading ?: capture.lastOrNull() ?: return
         save(RecordKind.SNAPSHOT, listOf(reading))
     }
 
@@ -538,9 +660,10 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         save(RecordKind.SERIES, capture.toList())
     }
 
-    private fun save(kind: RecordKind, readings: List<Ut61dReading>, automatic: Boolean = false) {
+    private fun save(kind: RecordKind, readings: List<Ut61dReading>, automatic: Boolean = false, autoSnapshot: Boolean = false) {
         if (_uiState.value.saving) return
-        _uiState.update { it.copy(saving = true, recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVING) else it.recorder) }
+        _uiState.update { it.copy(saving = true, recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVING) else it.recorder,
+            autoCapture = if (autoSnapshot) it.autoCapture.copy(phase = AutoCapturePhase.SAVING) else it.autoCapture) }
         viewModelScope.launch {
             try {
                 val records = withContext(Dispatchers.IO) {
@@ -548,16 +671,19 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     measurementStore.list()
                 }
                 if (automatic) pendingRecording = null
+                if (autoSnapshot) pendingAutoSnapshot = null
                 _uiState.update { it.copy(savedRecords = records, notice = "Zapisano ${readings.size} pomiar(y/ów) w archiwum.",
-                    recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVED) else it.recorder) }
+                    recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVED) else it.recorder,
+                    autoCapture = if (autoSnapshot) it.autoCapture.copy(phase = AutoCapturePhase.COMPLETE) else it.autoCapture) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(notice = "Nie udało się zapisać danych: ${e.message}",
-                    recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.ERROR) else it.recorder) }
+                    recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.ERROR) else it.recorder,
+                    autoCapture = if (autoSnapshot) it.autoCapture.copy(phase = AutoCapturePhase.ERROR) else it.autoCapture) }
             } finally {
                 _uiState.update { it.copy(saving = false) }
-                if (!automatic) savePendingRecording()
+                drainPendingSaves()
             }
         }
     }

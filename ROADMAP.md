@@ -44,7 +44,16 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [ ] Próba trybu podstawowego na urządzeniu
 - [x] Automatyczne ukrywanie wyboru USB po połączeniu, rozwijanie w trybie zaawansowanym
 - [x] Test stabilności odczytu: pełne okno 3–60 s, tolerancja, rzeczywiste próbki i przerwy
-- [ ] Weryfikacja CI i wydanie 1.8.2, próba na urządzeniu odczytu
+- [x] Weryfikacja CI i wydanie 1.8.2
+- [ ] Próba profili i stabilności na urządzeniu odczytu
+
+## 1.8.3 — Testy pomiarowe (w trakcie weryfikacji)
+
+- [x] PASS/FAIL: nominalna wartość, tolerancja procentowa lub bezwzględna
+- [x] Auto Hold i Auto Snapshot po pełnym oknie stabilnych odczytów; pojedyncza akcja po uzbrojeniu
+- [x] Wartość odniesienia, kompensacja pomocnicza i różnica procentowa bez zmiany surowych danych
+- [x] Wszystkie narzędzia zgrupowane w trybie zaawansowanym (aktywne zamrożenie i oczekujący zapis można zawsze zakończyć)
+- [ ] Kompilacja, wydanie, próba z miernikiem
 
 ## 1.9 — Sesje pomiarowe i dokumentacja
 

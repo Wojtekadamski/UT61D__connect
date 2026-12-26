@@ -84,6 +84,8 @@ import com.wadamski.ut61dconnect.ui.components.AlarmSetupDialog
 import com.wadamski.ut61dconnect.ui.components.AlarmJournalDialog
 import com.wadamski.ut61dconnect.ui.components.ProfileManagerDialog
 import com.wadamski.ut61dconnect.ui.components.StabilityDialog
+import com.wadamski.ut61dconnect.ui.components.MeasurementTestsDialog
+import com.wadamski.ut61dconnect.ui.components.autoCaptureLabel
 import com.wadamski.ut61dconnect.ui.components.RecorderSetupDialog
 import com.wadamski.ut61dconnect.ui.components.formatRemaining
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
@@ -113,6 +115,7 @@ fun Ut61dScreen(
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
     var showProfiles by rememberSaveable { mutableStateOf(false) }
+    var showTests by rememberSaveable { mutableStateOf(false) }
     var showUsbDetails by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(uiState.isConnected) { if (uiState.isConnected) showUsbDetails = false }
     var showStability by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +126,7 @@ fun Ut61dScreen(
         if (uiState.recorder.active || showLargeDisplay) screenView.keepScreenOn = true
         onDispose { screenView.keepScreenOn = previous }
     }
+    val displayReading = uiState.heldReading ?: uiState.latestReading
     val automationStatus = listOfNotNull(
         if (uiState.alarmRule != null) when (uiState.alarmStatus) {
             AlarmStatus.BELOW -> "Alarm ↓"
@@ -132,7 +136,10 @@ fun Ut61dScreen(
             else -> "Alarm wstrz."
         } else null,
         if (uiState.recorder.active) "REC " + formatRemaining(uiState.recorder.remainingSeconds) else null,
-        if (advancedMode) uiState.stabilityResult?.let { "Stab. " + it.status.label } else null
+        if (advancedMode) uiState.stabilityResult?.let { "Stab. " + it.status.label } else null,
+        if (uiState.heldReading != null) "AUTO HOLD" else null,
+        if (uiState.autoCapture.active) "AUTO • oczekiwanie" else null,
+        if (advancedMode) uiState.passFailResult?.status?.label else null
     ).joinToString(" • ").takeIf { it.isNotBlank() }
     var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -307,13 +314,15 @@ fun Ut61dScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 MultimeterDisplay(
-                    reading = uiState.latestReading,
+                    reading = displayReading,
                     isConnected = uiState.isConnected,
                     modifier = Modifier.fillMaxWidth(),
                     measurementPaused = uiState.measurementPaused,
-                    onExpand = { showLargeDisplay = true }
+                    onExpand = { showLargeDisplay = true },
+                    autoHeld = uiState.heldReading != null
                 )
 
+                if (uiState.heldReading != null) TextButton(onClick = viewModel::releaseAutoHold, modifier = Modifier.fillMaxWidth()) { Text("Auto Hold: wznów wyświetlacz") }
                 CaptureToolbar(
                     isConnected = uiState.isConnected,
                     paused = uiState.measurementPaused,
@@ -323,7 +332,7 @@ fun Ut61dScreen(
                     onSnapshot = viewModel::saveSnapshot,
                     onSaveSeries = viewModel::saveSeries
                 )
-                if (DashboardPresentation.showAutomationTools(advancedMode, uiState.alarmRule != null, uiState.recorder.active, uiState.recorder.pending)) MeasurementToolsBar(
+                if (DashboardPresentation.showAutomationTools(advancedMode, uiState.alarmRule != null || uiState.autoCapture.active, uiState.recorder.active, uiState.recorder.pending || uiState.autoCapture.pending)) MeasurementToolsBar(
                     alarm = uiState.alarmRule,
                     alarmStatus = uiState.alarmStatus,
                     recorder = uiState.recorder,
@@ -331,7 +340,9 @@ fun Ut61dScreen(
                     onRecorder = { showRecorder = true },
                     onProfiles = if (advancedMode) ({ showProfiles = true }) else null,
                     onStability = if (advancedMode) ({ showStability = true }) else null,
-                    stabilitySummary = if (advancedMode) uiState.stabilityResult?.let { "Stabilność: " + it.status.label } else null
+                    onTests = if (advancedMode || uiState.autoCapture.active || uiState.autoCapture.pending) ({ showTests = true }) else null,
+                    stabilitySummary = if (advancedMode) uiState.stabilityResult?.let { "Stabilność: " + it.status.label } else null,
+                    testSummary = if (uiState.autoCapture.active || uiState.autoCapture.pending) autoCaptureLabel(uiState.autoCapture) else if (advancedMode) uiState.relativeResult?.let { "Δ " + String.format(Locale.US, "%.6g", it.delta) + " " + it.unit } else null
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -427,10 +438,21 @@ fun Ut61dScreen(
             onStart = viewModel::startStability, onStop = viewModel::stopStability,
             onDismiss = { showStability = false })
     }
+    if (showTests && (advancedMode || uiState.autoCapture.active || uiState.autoCapture.pending || uiState.heldReading != null)) {
+        MeasurementTestsDialog(uiState.latestReading?.takeIf { uiState.isConnected && !uiState.measurementPaused },
+            uiState.passFailConfig, uiState.passFailResult, uiState.reference, uiState.relativeResult,
+            uiState.autoCapture, uiState.heldReading != null,
+            onPass = viewModel::configurePassFail, onClearPass = viewModel::clearPassFail,
+            onArm = viewModel::armAutoCapture, onCancelAuto = viewModel::cancelAutoCapture,
+            onRetry = viewModel::retryAutoSnapshot, onReleaseHold = viewModel::releaseAutoHold,
+            onReference = viewModel::captureReference, onClearReference = viewModel::clearReference,
+            onDismiss = { showTests = false })
+    }
     if (showLargeDisplay) {
-        LargeReadingDialog(uiState.latestReading, uiState.isConnected, uiState.measurementPaused,
+        LargeReadingDialog(displayReading, uiState.isConnected, uiState.measurementPaused,
             automationStatus = automationStatus, alarmActive = uiState.alarmStatus.outside,
-            canSnapshot = uiState.captureCount > 0 && !uiState.saving,
+            canSnapshot = (uiState.captureCount > 0 || uiState.heldReading != null) && !uiState.saving,
+            autoHeld = uiState.heldReading != null, onReleaseHold = viewModel::releaseAutoHold,
             onTogglePause = viewModel::toggleMeasurementPause, onSnapshot = viewModel::saveSnapshot,
             onDismiss = { showLargeDisplay = false })
     }
