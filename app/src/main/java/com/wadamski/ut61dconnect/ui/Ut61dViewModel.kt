@@ -693,6 +693,9 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun loadRecordForComparison(id: String): SavedMeasurement =
+        withContext(Dispatchers.IO) { measurementStore.load(id) }
+
     fun openRecord(id: String) {
         openJob?.cancel()
         openJob = viewModelScope.launch {

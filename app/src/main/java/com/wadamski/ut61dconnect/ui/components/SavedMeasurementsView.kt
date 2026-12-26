@@ -74,7 +74,8 @@ fun SavedMeasurementsView(
     onOpen: (String) -> Unit,
     onExport: (SavedMeasurementSummary) -> Unit,
     onDelete: (String) -> Unit,
-    advancedMode: Boolean = false
+    advancedMode: Boolean = false,
+    onCompare: () -> Unit = {}
 ) {
     var deleting by remember { mutableStateOf<SavedMeasurementSummary?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -113,6 +114,8 @@ fun SavedMeasurementsView(
                     }
                     TextButton(onClick = { newest = !newest }) { Text(if (newest) "Najnowsze ↓" else "Najstarsze ↑") }
                 }
+                OutlinedButton(onClick = onCompare, enabled = records.count { it.count >= 2 } >= 2,
+                    modifier = Modifier.fillMaxWidth()) { Text("Porównaj dwie serie") }
                 if (visible.isEmpty()) Text("Brak pasujących zapisów.")
             }
             items(visible, key = { it.id }) { record ->

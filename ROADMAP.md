@@ -61,10 +61,11 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Nazwane projekty i sesje, notatki oraz znaczniki czasu na zapisanym wykresie (tylko rzeczywiste próbki)
 - [x] Zdjęcie badanego urządzenia przez systemowy wybór pliku, prywatny zapis JPEG i osobny eksport
 - [x] Filtrowanie po projekcie
-- [ ] Porównanie zgodnych serii pomiarowych
+- [x] Porównanie zgodnych serii pomiarowych na wspólnej osi czasu względnego i w tej samej jednostce
 - [x] Wyszukiwanie, sortowanie, edycja opisów i eksport JSON
 - [x] Weryfikacja CI i wydanie 1.9
-- [ ] Weryfikacja CI i wydanie 1.9.1
+- [x] Weryfikacja CI i wydanie 1.9.1
+- [ ] Weryfikacja CI i wydanie 1.9.2
 - [ ] Próba archiwum i znaczników na urządzeniu
 
 ## 2.0 — Niezawodny rejestrator laboratoryjny
@@ -77,7 +78,8 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 ## 2.1 — Raportowanie i jakość danych
 
 - [ ] Eksport raportu PDF: wykres, statystyki, notatki, parametry sesji
-- [ ] Porównanie zgodnych przebiegów, trend i statystyki zakresu
+- [x] Porównanie zgodnych przebiegów i statystyki obu serii (1.9.2)
+- [ ] Trend i statystyki zakresu w raporcie
 - [ ] Ulepszony ekran diagnostyki z jakością odbioru i eksportem logów
 - [ ] Testy regresji, czytelność małych ekranów i aktualizacja dokumentacji
 

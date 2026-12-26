@@ -89,6 +89,7 @@ import com.wadamski.ut61dconnect.ui.components.autoCaptureLabel
 import com.wadamski.ut61dconnect.ui.components.RecorderSetupDialog
 import com.wadamski.ut61dconnect.ui.components.formatRemaining
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
+import com.wadamski.ut61dconnect.ui.components.SessionComparisonDialog
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementDialog
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -114,6 +115,7 @@ fun Ut61dScreen(
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
+    var showComparison by rememberSaveable { mutableStateOf(false) }
     var showProfiles by rememberSaveable { mutableStateOf(false) }
     var showTests by rememberSaveable { mutableStateOf(false) }
     var showUsbDetails by rememberSaveable { mutableStateOf(false) }
@@ -441,7 +443,8 @@ fun Ut61dScreen(
                             onOpen = viewModel::openRecord,
                             onExport = exportCsv,
                             onDelete = viewModel::deleteRecord,
-                            advancedMode = advancedMode
+                            advancedMode = advancedMode,
+                            onCompare = { showComparison = true }
                         )
                     }
                 }
@@ -449,6 +452,10 @@ fun Ut61dScreen(
         }
     }
 
+    if (showComparison && advancedMode) {
+        SessionComparisonDialog(uiState.savedRecords, viewModel::loadRecordForComparison,
+            onDismiss = { showComparison = false })
+    }
     if (showProfiles && advancedMode) {
         ProfileManagerDialog(uiState.profiles, uiState.alarmRule ?: uiState.alarmDraft,
             uiState.recorder, uiState.stabilityConfig, uiState.alarmRule != null,
