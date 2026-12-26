@@ -29,6 +29,9 @@ class Ch9329HidTransport(
     private var writeRequest: UsbRequest? = null
     private val readBuffer = ByteBuffer.allocateDirect(Ch9329Report.SIZE)
     private var pendingRead = false
+    private var pendingWrite = false
+    private val writeFallback: HidWriteFallback
+    private var lastWriteStatus: String? = null
     private val received = ArrayDeque<ByteArray>()
     private var claimed = false
 
@@ -56,14 +59,19 @@ class Ch9329HidTransport(
             if (!readRequest.initialize(connection, input)) throw IOException("Nie można otworzyć wejścia HID.")
             output?.let { endpoint ->
                 val request = UsbRequest()
-                writeRequest = request
-                if (!request.initialize(connection, endpoint)) throw IOException("Nie można otworzyć wyjścia HID.")
+                if (request.initialize(connection, endpoint)) {
+                    writeRequest = request
+                } else {
+                    request.close()
+                    log("Nie można otworzyć wyjścia interrupt. Spróbuję SET_REPORT.")
+                }
             }
             log("CH9329 HID: interfejs ${intf.id}, IN=0x${input.address.toString(16)}, OUT=${output?.let { "0x" + it.address.toString(16) } ?: "SET_REPORT"}.")
         } catch (e: Exception) {
             close()
             throw e
         }
+        writeFallback = HidWriteFallback(writeRequest != null)
     }
 
     @Suppress("NewApi")
@@ -84,33 +92,60 @@ class Ch9329HidTransport(
         }
     }
 
-    @Suppress("NewApi")
-    fun write(payload: ByteArray) {
+    /** Returns true only if a full output report was transferred.
+     * Failure of one report must not close a working input interface.
+     */
+    fun write(payload: ByteArray): Boolean {
         val report = Ch9329Report.encode(payload)
-        val request = writeRequest
-        if (request == null) {
-            // Standard HID Output SET_REPORT, report ID 0, on endpoint zero.
-            val written = connection.controlTransfer(0x21, 0x09, 0x0200, intf.id, report, report.size, 500)
-            if (written != report.size) throw IOException("SET_REPORT: wysłano $written z ${report.size} B.")
-            return
+        val result = writeFallback.write(report) { path, data ->
+            when (path) {
+                HidWriteFallback.Path.SET_REPORT -> {
+                    // HID class, interface recipient; Output report, report ID 0.
+                    connection.controlTransfer(0x21, 0x09, 0x0200, intf.id, data, data.size, 500)
+                }
+                HidWriteFallback.Path.INTERRUPT -> writeInterrupt(data)
+            }
         }
+        val status = result.attempts.joinToString(" → ") { "${it.path}: ${it.count}/${result.expectedSize} B" }
+        if (status != lastWriteStatus) {
+            log("HID TX: $status" + if (result.successful) " (OK)" else " (nie wysłano; nadal nasłuchuję)")
+            lastWriteStatus = status
+        }
+        return result.successful
+    }
 
+    @Suppress("NewApi")
+    private fun writeInterrupt(report: ByteArray): Int {
+        val request = writeRequest ?: return -1
+        // A cancelled async request can complete later. Do not reuse it until
+        // its completion has been consumed by requestWait().
+        if (pendingWrite) return -1
         val buffer = ByteBuffer.allocateDirect(report.size)
         buffer.put(report).flip()
-        if (!request.queue(buffer)) throw IOException("Nie można wysłać raportu HID.")
+        if (!request.queue(buffer)) return -1
+        pendingWrite = true
         val deadline = SystemClock.elapsedRealtime() + 700
         while (true) {
             val remaining = deadline - SystemClock.elapsedRealtime()
-            if (remaining <= 0) throw IOException("Timeout wysyłania HID.")
+            if (remaining <= 0) {
+                request.cancel()
+                return -1
+            }
             val completed = try { connection.requestWait(remaining) }
-            catch (_: TimeoutException) { throw IOException("Timeout wysyłania HID.") }
+            catch (_: TimeoutException) {
+                request.cancel()
+                return -1
+            }
             when (completed) {
                 request -> {
-                    if (buffer.position() != report.size) throw IOException("Niepełny zapis HID: ${buffer.position()} B.")
-                    return
+                    pendingWrite = false
+                    return buffer.position()
                 }
                 readRequest -> collectRead()
-                else -> throw IOException("Błąd USB podczas wysyłania HID.")
+                else -> {
+                    request.cancel()
+                    return -1
+                }
             }
         }
     }
@@ -119,11 +154,24 @@ class Ch9329HidTransport(
     fun read(timeoutMs: Long = 200): ByteArray? {
         if (received.isNotEmpty()) return received.removeFirst()
         queueRead()
-        val completed = try { connection.requestWait(timeoutMs) }
-        catch (_: TimeoutException) { return null }
-        if (completed != readRequest) throw IOException("Błąd USB podczas odczytu HID.")
-        collectRead()
-        return received.pollFirst()
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0) return null
+            val completed = try { connection.requestWait(remaining) }
+            catch (_: TimeoutException) { return null }
+            when {
+                completed == readRequest -> {
+                    collectRead()
+                    return received.pollFirst()
+                }
+                completed != null && completed == writeRequest -> {
+                    // Completion of a timed-out/cancelled interrupt output.
+                    pendingWrite = false
+                }
+                else -> throw IOException("Błąd USB podczas odczytu HID.")
+            }
+        }
     }
 
     override fun close() {

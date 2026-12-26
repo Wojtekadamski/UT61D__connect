@@ -6,6 +6,10 @@ Natywna aplikacja Android (Kotlin / Jetpack Compose) do odczytu UNI-T UT61D+.
 
 Ta wersja używa USB HID CH9329, nie emuluje układu CH340/341.
 Kabel ma zaprogramowany UART 9600 8N1; aplikacja nie zapisuje jego konfiguracji.
+Gdy zapis interrupt OUT zwróci 0 B lub niepełną liczbę bajtów, aplikacja
+automatycznie próbuje standardowego HID SET_REPORT na endpoint 0. Udana
+metoda jest zapamiętana na czas połączenia. Nieudana próba nie przerywa
+nasłuchu; konsola USB RAW pokazuje wyniki obu metod.
 Obsługa HID wymaga Androida 8.0 (API 26) lub nowszego i USB OTG.
 Przewody z prawdziwym portem szeregowym obsługuje dotychczasowa biblioteka USB Serial,
 jednak transport HID CP2110 i starszy HID CH9325 nie są tu zaimplementowane.

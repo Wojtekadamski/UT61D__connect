@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -133,7 +134,7 @@ class UsbSerialManager(context: Context) {
             log("Połączono port szeregowy $baudRate 8N1. Oczekiwanie na miernik.")
             val buffer = ByteArray(1024)
             pollMeasurements(device, token,
-                send = { port.write(it, 500) },
+                send = { port.write(it, 500); true },
                 read = {
                     val count = port.read(buffer, 200)
                     if (count > 0) buffer.copyOf(count) else null
@@ -147,7 +148,7 @@ class UsbSerialManager(context: Context) {
     private suspend fun pollMeasurements(
         device: UsbDevice,
         token: Long,
-        send: (ByteArray) -> Unit,
+        send: (ByteArray) -> Boolean,
         read: suspend () -> ByteArray?
     ) {
         val parser = Ut61PlusParser()
@@ -159,8 +160,11 @@ class UsbSerialManager(context: Context) {
             if (usbManager.deviceList[device.deviceName] == null) throw IOException("Kabel odłączony.")
             val now = SystemClock.elapsedRealtime()
             if (now >= nextPoll) {
-                send(command)
-                _rawHexFlow.emit("UART TX: ${command.hex()}")
+                if (send(command)) {
+                    _rawHexFlow.emit("UART TX: ${command.hex()}")
+                } else {
+                    _rawHexFlow.emit("UART TX nieudany: ${command.hex()}")
+                }
                 nextPoll = now + POLL_INTERVAL_MS
             }
             val payload = read()
@@ -174,6 +178,9 @@ class UsbSerialManager(context: Context) {
                     log("Pomiar: ${reading.formattedValue} ${reading.unit}")
                 }
             }
+            // Some Android drivers complete a failed/no-data USB request
+            // immediately. Avoid spinning at full CPU in that case.
+            if (payload == null || payload.isEmpty()) delay(20)
             val after = SystemClock.elapsedRealtime()
             if (after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
                 log("USB otwarte, brak poprawnych ramek pomiarowych. Sprawdź symbol USB i kabel optyczny miernika.")
