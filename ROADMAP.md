@@ -70,9 +70,10 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 
 ## 2.0 — Niezawodny rejestrator laboratoryjny
 
-- [ ] Rejestracja długotrwała jako usługa pierwszoplanowa z widocznym powiadomieniem i kontrolą zakończenia
+- [x] Rejestracja długotrwała jako usługa pierwszoplanowa connectedDevice z widocznym powiadomieniem i kontrolą zakończenia; start ręczny, limit czasu, ten sam silnik USB
 - [x] Zapis przyrostowy/checkpointy, odzyskanie niepełnej sesji po błędzie, limity pamięci; trwały ID zapobiega duplikatom
-- [ ] Weryfikacja CI i wydanie 2.0
+- [x] Weryfikacja CI i wydanie 2.0
+- [ ] Weryfikacja CI i wydanie 2.0.1
 - [ ] Kontrola utraconych ramek, przerw, stanu USB i bezpieczne ponowne połączenie
 - [ ] Test długotrwałej sesji, odłączenia, rotacji, restartu i niskiego poziomu pamięci
 

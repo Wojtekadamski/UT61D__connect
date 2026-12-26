@@ -197,9 +197,13 @@ fun RecorderSetupDialog(
     paused: Boolean,
     onStart: (RecorderConfig) -> Unit,
     onStop: () -> Unit,
+    backgroundStarting: Boolean = false,
+    backgroundRecording: Boolean = false,
+    onStartBackground: (RecorderConfig) -> Unit = onStart,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var background by rememberSaveable { mutableStateOf(true) }
     var duration by rememberSaveable { mutableStateOf(status.config.durationSeconds.toString()) }
     var interval by rememberSaveable { mutableStateOf(status.config.intervalSeconds.toString()) }
     val config = runCatching { RecorderConfig(duration.toInt(), interval.toInt()) }.getOrNull()
@@ -220,7 +224,7 @@ fun RecorderSetupDialog(
                     )
                     if (paused) Text("Pomiary są wstrzymane. Czas sesji nadal płynie; nowych próbek nie zapisujemy.")
                     Text("Zapis nastąpi automatycznie po upływie czasu. Możesz również zakończyć wcześniej.")
-                } else if (!status.pending) {
+                } else if (!status.pending && !backgroundStarting) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("1 min" to 60, "10 min" to 600, "1 h" to 3600).forEach { (label, seconds) ->
                             OutlinedButton(onClick = { duration = seconds.toString() }, modifier = Modifier.weight(1f),
@@ -233,10 +237,17 @@ fun RecorderSetupDialog(
                     OutlinedTextField(interval, { interval = it }, label = { Text("Interwał zapisu (s)") },
                         supportingText = { Text("1–60 s; nie szybciej niż odczyty miernika") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = background,onCheckedChange = { background = it })
+                        Text("Rejestruj również w tle (powiadomienie)")
+                    }
                     if (!connected || paused) Text("Najpierw połącz miernik i wznów pomiary.", color = MaterialTheme.colorScheme.error)
                     Text("Zapisuje odebrane ramki bez interpolacji. Po rozłączeniu zachowuje dotychczasowe próbki w archiwum.")
                 }
-                Text("Pozostaw aplikację otwartą. Ekran pozostanie włączony podczas rejestracji; nie jest to usługa działająca w tle.",
+                if (backgroundStarting) Text("Uruchamianie usługi USB…")
+                Text(if (backgroundRecording || (!status.active && !status.pending && background))
+                    "Możesz wygasić ekran. Powiadomienie umożliwia zakończenie i zapis. Android może przerwać usługę; utrwalone próbki zostaną odzyskane po ponownym uruchomieniu."
+                    else "Pozostaw aplikację otwartą. Ekran pozostanie włączony podczas rejestracji.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -244,9 +255,9 @@ fun RecorderSetupDialog(
             when {
                 status.active -> TextButton(onClick = onStop) { Text("Zakończ i zapisz") }
                 status.phase == RecorderPhase.ERROR -> TextButton(onClick = onRetry) { Text("Ponów zapis") }
-                status.pending -> Unit
+                status.pending || backgroundStarting -> Unit
                 else -> TextButton(enabled = connected && !paused && config != null,
-                    onClick = { config?.let(onStart); onDismiss() }) { Text("Rozpocznij") }
+                    onClick = { config?.let { if (background) onStartBackground(it) else onStart(it) }; onDismiss() }) { Text("Rozpocznij") }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } }

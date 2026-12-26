@@ -92,6 +92,8 @@ data class Ut61dUiState(
     val openedRecord: SavedMeasurement? = null,
     val saving: Boolean = false,
     val photoBusy: Boolean = false,
+    val backgroundStarting: Boolean = false,
+    val backgroundRecording: Boolean = false,
     val notice: String? = null,
     val alarmRule: AlarmRule? = null,
     val alarmDraft: AlarmRule? = null,
@@ -532,7 +534,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         var triggered = false
         if (newlyOutside) {
             signalAlarm(rule)
-            if (rule.triggerRecording != null && recording == null && pendingRecording == null) {
+            if (rule.triggerRecording != null && recording == null && pendingRecording == null && !_uiState.value.backgroundStarting) {
                 startRecording(rule.triggerRecording)
                 triggered = recording != null
                 if (triggered) triggeredRule = rule
@@ -641,8 +643,37 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startRecording(config: RecorderConfig) {
+    fun prepareBackgroundRecording(): Boolean {
         val state = _uiState.value
+        if (recoveryChecking || !state.isConnected || state.measurementPaused || recording != null ||
+            pendingRecording != null || state.backgroundStarting || state.backgroundRecording) {
+            _uiState.update { it.copy(notice = "Połącz miernik, wznów pomiary i zakończ poprzedni zapis.") }
+            return false
+        }
+        _uiState.update { it.copy(backgroundStarting = true) }
+        return true
+    }
+
+    fun backgroundStartFailed(message: String) {
+        _uiState.update { it.copy(backgroundStarting = false, backgroundRecording = false, notice = message) }
+    }
+
+    fun backgroundStopped() {
+        _uiState.update { it.copy(backgroundStarting = false, backgroundRecording = false) }
+    }
+
+    fun startBackgroundRecording(config: RecorderConfig): Boolean {
+        if (!_uiState.value.backgroundStarting) return false
+        startRecording(config, background = true)
+        return recording != null && _uiState.value.backgroundRecording
+    }
+
+    fun startRecording(config: RecorderConfig, background: Boolean = false) {
+        val state = _uiState.value
+        if (state.backgroundStarting && !background) {
+            _uiState.update { it.copy(notice = "Trwa uruchamianie rejestracji w tle.") }
+            return
+        }
         if (recoveryChecking) {
             _uiState.update { it.copy(notice = "Trwa sprawdzanie przerwanych rejestracji.") }
             return
@@ -656,7 +687,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         recordingId = id
         checkpointQueue.trySend(CheckpointCommand.Start(id))
         recording = TimedRecording(config, SystemClock.elapsedRealtime(), MeasurementStore.MAX_CAPTURE)
-        _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds)) }
+        _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds),
+            backgroundStarting = false, backgroundRecording = background) }
     }
 
     private fun captureTimedReading(reading: Ut61dReading) {

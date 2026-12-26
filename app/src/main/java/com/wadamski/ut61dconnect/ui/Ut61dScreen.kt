@@ -1,6 +1,8 @@
 package com.wadamski.ut61dconnect.ui
 
+import android.Manifest
 import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -69,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.wadamski.ut61dconnect.usb.UsbSerialManager
+import com.wadamski.ut61dconnect.recording.RecordingService
+import com.wadamski.ut61dconnect.model.RecorderConfig
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.DashboardPresentation
 import com.wadamski.ut61dconnect.model.AlarmStatus
@@ -123,9 +127,9 @@ fun Ut61dScreen(
     var showStability by rememberSaveable { mutableStateOf(false) }
     var showRecorder by rememberSaveable { mutableStateOf(false) }
     val screenView = LocalView.current
-    DisposableEffect(screenView, uiState.recorder.active, showLargeDisplay) {
+    DisposableEffect(screenView, uiState.recorder.active, uiState.backgroundRecording, showLargeDisplay) {
         val previous = screenView.keepScreenOn
-        if (uiState.recorder.active || showLargeDisplay) screenView.keepScreenOn = true
+        if ((uiState.recorder.active && !uiState.backgroundRecording) || showLargeDisplay) screenView.keepScreenOn = true
         onDispose { screenView.keepScreenOn = previous }
     }
     val displayReading = uiState.heldReading ?: uiState.latestReading
@@ -143,6 +147,23 @@ fun Ut61dScreen(
         if (uiState.autoCapture.active) "AUTO • oczekiwanie" else null,
         if (advancedMode) uiState.passFailResult?.status?.label else null
     ).joinToString(" • ").takeIf { it.isNotBlank() }
+    var pendingBgDuration by rememberSaveable { mutableIntStateOf(0) }
+    var pendingBgInterval by rememberSaveable { mutableIntStateOf(0) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val config = runCatching { RecorderConfig(pendingBgDuration,pendingBgInterval) }.getOrNull()
+        pendingBgDuration = 0
+        pendingBgInterval = 0
+        if (allowed && config != null) RecordingService.requestStart(context,config)
+        else viewModel.backgroundStartFailed("Zezwól na powiadomienia lub wybierz rejestrację bez pracy w tle.")
+    }
+    val startBackground: (RecorderConfig) -> Unit = { config ->
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) {
+            pendingBgDuration = config.durationSeconds
+            pendingBgInterval = config.intervalSeconds
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else RecordingService.requestStart(context,config)
+    }
     var pendingPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPhotoExportId by rememberSaveable { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -508,7 +529,9 @@ fun Ut61dScreen(
     }
     if (showRecorder) {
         RecorderSetupDialog(uiState.recorder, uiState.isConnected, uiState.measurementPaused,
-            onStart = viewModel::startRecording, onStop = viewModel::stopRecording,
+            onStart = { viewModel.startRecording(it) }, onStop = viewModel::stopRecording,
+            backgroundStarting = uiState.backgroundStarting, backgroundRecording = uiState.backgroundRecording,
+            onStartBackground = startBackground,
             onRetry = viewModel::retryRecordingSave, onDismiss = { showRecorder = false })
     }
 

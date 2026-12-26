@@ -30,11 +30,13 @@ import com.wadamski.ut61dconnect.ui.theme.UT61DConnectTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: Ut61dViewModel by viewModels()
+    private val sessionApp get() = application as Ut61dApplication
+    private val viewModel: Ut61dViewModel get() = sessionApp.session
     private val updateViewModel: UpdateViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sessionApp.attachUi()
         enableEdgeToEdge()
         val store = AppPreferenceStore(this)
         setContent {
@@ -100,5 +102,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        sessionApp.detachUi(isChangingConfigurations)
+        super.onDestroy()
     }
 }
