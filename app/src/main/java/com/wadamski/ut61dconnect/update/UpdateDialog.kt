@@ -26,7 +26,8 @@ fun UpdateDialog(
     installedVersion: String,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    betaChannel: Boolean = false
 ) {
     val context = LocalContext.current
     AlertDialog(
@@ -35,15 +36,17 @@ fun UpdateDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Zainstalowana wersja: " + installedVersion)
+                Text("Kanał: " + if (betaChannel) "Beta i stabilny" else "Stabilny")
                 when (state) {
                     UpdateState.Idle -> Text("Sprawdź dostępność aktualizacji.")
                     UpdateState.Checking -> {
                         Text("Sprawdzanie GitHub Releases…")
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
-                    UpdateState.Current -> Text("Masz najnowszą wersję.")
+                    UpdateState.Current -> Text("Nie ma nowszego wydania w wybranym kanale. Wyłączenie bety nie instaluje starszej wersji.")
                     is UpdateState.Available -> {
                         Text("Dostępna wersja: " + state.release.versionName)
+                        if (state.release.isBeta) Text("Wydanie eksperymentalne: może zawierać błędy. Przed instalacją wyeksportuj ważne pomiary.")
                         if (state.compatible) Text("Pobierz aktualizację. Instalację potwierdzisz w systemie Android; zapisane dane zostaną zachowane. Przed instalacją zapisz bieżącą serię.")
                         else Text("Ta instalacja ma inny podpis niż wydanie GitHub. Nie można jej zaktualizować w miejscu. Przed przejściem na wydanie GitHub wyeksportuj pomiary.")
                     }
@@ -62,7 +65,7 @@ fun UpdateDialog(
                     TextButton(onClick = onDownload) { Text("Pobierz") }
                 } else {
                     TextButton(onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Wojtekadamski/UT61D__connect/releases/latest")))
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Wojtekadamski/UT61D__connect/releases/tag/" + state.release.tag)))
                     }) { Text("GitHub") }
                 }
                 is UpdateState.Ready -> TextButton(onClick = { installUpdate(context, state.file) }) { Text("Zainstaluj") }

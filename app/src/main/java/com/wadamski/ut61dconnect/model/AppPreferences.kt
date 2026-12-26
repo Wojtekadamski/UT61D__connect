@@ -23,16 +23,18 @@ data class AppPreferences(
     val theme: AppThemeMode = AppThemeMode.SYSTEM,
     val fontSize: AppFontSize = AppFontSize.NORMAL,
     val showTutorialOnStartup: Boolean = true,
-    val advancedMode: Boolean = false
+    val advancedMode: Boolean = false,
+    val betaUpdates: Boolean = false
 ) {
     companion object {
         // Unknown/older stored values fall back safely to defaults.
-        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean, advancedMode: Boolean = false) =
+        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean, advancedMode: Boolean = false, betaUpdates: Boolean = false) =
             AppPreferences(
                 theme = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM,
                 fontSize = AppFontSize.entries.firstOrNull { it.name == fontName } ?: AppFontSize.NORMAL,
                 showTutorialOnStartup = showTutorial,
-                advancedMode = advancedMode
+                advancedMode = advancedMode,
+                betaUpdates = betaUpdates
             )
     }
 }

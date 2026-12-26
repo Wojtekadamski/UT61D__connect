@@ -45,8 +45,8 @@ class MainActivity : ComponentActivity() {
             var showSettings by rememberSaveable { mutableStateOf(false) }
             var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
             val updateState by updateViewModel.state.collectAsState()
-            LaunchedEffect(showTutorial) {
-                if (!showTutorial) updateViewModel.check()
+            LaunchedEffect(showTutorial, preferences.betaUpdates) {
+                if (!showTutorial) updateViewModel.check(betaChannel = preferences.betaUpdates)
             }
             LaunchedEffect(updateState) {
                 if ((updateState as? UpdateState.Available)?.compatible == true) showUpdateDialog = true
@@ -78,17 +78,18 @@ class MainActivity : ComponentActivity() {
                                 showSettings = false
                                 showUpdateDialog = true
                                 if (updateState !is UpdateState.Ready && updateState !is UpdateState.Downloading) {
-                                    updateViewModel.check(manual = true)
+                                    updateViewModel.check(manual = true, betaChannel = preferences.betaUpdates)
                                 }
                             },
-                            onDismiss = { showSettings = false }
+                            onDismiss = { showSettings = false },
+                            betaChannelLocked = updateState is UpdateState.Checking || updateState is UpdateState.Downloading
                         )
                     }
                     if (showUpdateDialog && !showTutorial) {
                         UpdateDialog(updateState, updateViewModel.installedVersionName,
                             onCheck = { updateViewModel.check(manual = true) },
                             onDownload = updateViewModel::download,
-                            onDismiss = { showUpdateDialog = false })
+                            onDismiss = { showUpdateDialog = false }, betaChannel = preferences.betaUpdates)
                     }
                     if (showTutorial) {
                         // Keep main screen composed, including active USB session and

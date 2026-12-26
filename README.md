@@ -245,3 +245,7 @@ Na Windows:
 - [libsigrok – raporty CH9329](https://github.com/sigrokproject/libsigrok/pull/298)
 - [Android USB Host API](https://developer.android.com/develop/connectivity/usb/host)
 - [Android Studio – uruchamianie na urządzeniu](https://developer.android.com/studio/run/device)
+
+## Kanały wydań
+
+`master` zawiera funkcje stabilne i publikuje podpisane wydania Latest. `beta` jest osobną gałęzią eksperymentalną i publikuje wyłącznie GitHub Prerelease `vX.Y.Z-beta.N`, bez zmiany Latest. Oba kanały używają tego samego identyfikatora i klucza; kody wersji rosną globalnie. W aplikacji: Ustawienia → Aktualizacje → Kanał beta (domyślnie wyłączony). Po włączeniu aktualizator porównuje dostępne wydania stabilne i beta. Wyłączenie nie instaluje starszego APK: powrót nastąpi przy kolejnym stabilnym wydaniu z wyższym kodem. Eksportuj ważne pomiary przed próbami beta. Przeniesienie funkcji z beta do master dopiero po testach i potwierdzeniu.

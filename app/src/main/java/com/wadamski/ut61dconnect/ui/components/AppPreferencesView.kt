@@ -99,7 +99,8 @@ fun AppSettingsDialog(
     onOpenTutorial: () -> Unit,
     installedVersion: String,
     onCheckUpdates: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    betaChannelLocked: Boolean = false
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
@@ -148,6 +149,14 @@ fun AppSettingsDialog(
                     HorizontalDivider()
                     Text("Aktualizacje", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Wersja: " + installedVersion, style = MaterialTheme.typography.bodyMedium)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Kanał beta", fontWeight = FontWeight.Medium)
+                            Text("Opcjonalne wydania eksperymentalne. Domyślnie tylko stabilne. Wyłączenie nie cofa już zainstalowanej bety.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = preferences.betaUpdates, enabled = !betaChannelLocked,
+                            onCheckedChange = { onChange(preferences.copy(betaUpdates = it)) })
+                    }
                     OutlinedButton(onClick = onCheckUpdates, modifier = Modifier.fillMaxWidth()) {
                         Text("Sprawdź aktualizacje")
                     }

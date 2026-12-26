@@ -16,7 +16,7 @@ assert package, "Could not read APK version"
 assert package[1] == "com.wadamski.ut61dconnect", "Unexpected package"
 code, version = int(package[2]), package[3]
 assert 0 < code <= 2**31 - 1
-assert re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", version)
+assert re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}(?:-beta\.[1-9][0-9]*)?", version)
 report = signature.read_text()
 assert re.search(r"^Number of signers:\s*1\s*$", report, re.MULTILINE), "Expected exactly one signer"
 # Build Tools 37+ reports 'V3.0 Signer:' instead of 'Signer #1'.

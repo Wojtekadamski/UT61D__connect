@@ -26,17 +26,17 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     private val mutableState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state = mutableState.asStateFlow()
     val installedVersionName = client.installedVersionName
-    private var autoChecked = false
+    private var lastCheckedChannel: Boolean? = null
 
-    fun check(manual: Boolean = false) {
-        if (!manual && autoChecked) return
+    fun check(manual: Boolean = false, betaChannel: Boolean = false) {
+        if (!manual && lastCheckedChannel == betaChannel) return
         if (mutableState.value is UpdateState.Checking || mutableState.value is UpdateState.Downloading) return
-        autoChecked = true
+        lastCheckedChannel = betaChannel
         mutableState.value = UpdateState.Checking
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val release = client.fetchLatest()
+                    val release = client.fetchLatest(betaChannel)
                     if (!release.isNewerThan(client.installedVersionCode)) UpdateState.Current
                     else UpdateState.Available(release, client.canUpdate(release))
                 }

@@ -2,7 +2,7 @@ name: Build and publish Android APK
 
 on:
   push:
-    branches: [master]
+    branches: [master, beta]
     paths:
       - 'app/**'
       - 'scripts/release_metadata.py'
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: apk-${{ github.ref }}
+  group: apk-release
   cancel-in-progress: false
 
 jobs:
@@ -91,7 +91,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/beta'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,13 +100,20 @@ jobs:
         with:
           name: UT61D-Connect-APK
           path: dist
-      - name: Publish stable release and update metadata
+      - name: Publish signed release to the selected channel
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           VERSION="$(jq -er .versionName dist/update.json)"
           TAG="v$VERSION"
+          if [[ "$GITHUB_REF" == "refs/heads/beta" ]]; then
+            [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}-beta\.[1-9][0-9]*$ ]] || { echo "::error::Beta branch requires -beta.N."; exit 1; }
+            FLAGS=(--prerelease --latest=false)
+          else
+            [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Master requires stable version."; exit 1; }
+            FLAGS=(--latest)
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish > "$RUNNER_TEMP/existing.json" 2>/dev/null; then
             if [ "$(jq -r .targetCommitish "$RUNNER_TEMP/existing.json")" = "$GITHUB_SHA" ]; then
               echo "Release already published; keeping its assets immutable."
@@ -116,21 +123,25 @@ jobs:
             exit 1
           fi
           gh release view --repo "$GITHUB_REPOSITORY" --json tagName,assets > "$RUNNER_TEMP/latest.json"
-          PREVIOUS_TAG="$(jq -r '.tagName' "$RUNNER_TEMP/latest.json")"
-          if jq -e '.assets | any(.name == "update.json")' "$RUNNER_TEMP/latest.json" > /dev/null; then
+          STABLE_TAG="$(jq -er '.tagName' "$RUNNER_TEMP/latest.json")"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/releases.json"
+          BETA_TAG="$(jq -r '[.[] | select(.isPrerelease and (.isDraft | not)) | select(.tagName | test("^v[0-9]+(\\.[0-9]+){1,2}-beta\\.[1-9][0-9]*$"))][0].tagName // empty' "$RUNNER_TEMP/releases.json")"
+          for PREVIOUS_TAG in "$STABLE_TAG" "$BETA_TAG"; do
+            [ -n "$PREVIOUS_TAG" ] || continue
             mkdir -p "$RUNNER_TEMP/previous"
+            rm -f "$RUNNER_TEMP/previous/update.json"
             gh release download "$PREVIOUS_TAG" --repo "$GITHUB_REPOSITORY" --pattern update.json --dir "$RUNNER_TEMP/previous"
             if [ "$(jq -r .signerSha256 "$RUNNER_TEMP/previous/update.json")" != "$(jq -r .signerSha256 dist/update.json)" ]; then
               echo "::error::Signing certificate changed. Refusing incompatible release."
               exit 1
             fi
             if [ "$(jq -r .versionCode dist/update.json)" -le "$(jq -r .versionCode "$RUNNER_TEMP/previous/update.json")" ]; then
-              echo "::error::versionCode must increase."
+              echo "::error::versionCode must increase across stable and beta."
               exit 1
             fi
-          fi
+          done
           gh release create "$TAG" \
             dist/UT61D-Connect.apk dist/UT61D-Connect.apk.sha256 dist/update.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${FLAGS[@]}" \
             --title "UT61D+ Connect $VERSION" \
-            --notes "Wydanie Android: APK podpisany stałym kluczem wydawniczym. Aplikacja sprawdza aktualizacje w GitHub Releases. Instalacje z wcześniejszych kompilacji debug wymagają jednorazowego przejścia na podpis wydawniczy; przed odinstalowaniem wyeksportuj pomiary do CSV."
+            --notes "Wydanie Android: APK podpisany stałym kluczem wydawniczym. Kanał beta jest opcjonalny; aktualizacje stabilne trafiają do Latest. Android nie umożliwia cofnięcia do niższego versionCode bez odinstalowania; przed zmianą wersji wyeksportuj ważne pomiary."

@@ -11,7 +11,8 @@ class AppPreferenceStore(context: Context) {
         preferences.getString("theme", null),
         preferences.getString("font_size", null),
         preferences.getBoolean("tutorial_on_startup", true),
-        preferences.getBoolean("advanced_mode", false)
+        preferences.getBoolean("advanced_mode", false),
+        preferences.getBoolean("beta_updates", false)
     )
 
     fun save(value: AppPreferences) {
@@ -20,6 +21,7 @@ class AppPreferenceStore(context: Context) {
             .putString("font_size", value.fontSize.name)
             .putBoolean("tutorial_on_startup", value.showTutorialOnStartup)
             .putBoolean("advanced_mode", value.advancedMode)
+            .putBoolean("beta_updates", value.betaUpdates)
             .apply()
     }
 }

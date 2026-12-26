@@ -109,6 +109,12 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [ ] Zweryfikuj PASS/FAIL, Auto Hold/Snapshot, odniesienie, alarm i profil oraz wykres, eksport CSV/JSON/PDF, zdjęcie i pakiet diagnostyczny.
 - [ ] Dalsze modele: otrzymać specyfikację UNI-T i sprawdzić sprzęt; patrz [PROTOCOLS.md](PROTOCOLS.md). Nie deklarujemy automatycznej identyfikacji modelu ani obsługi innych modeli.
 
+## Kanał stabilny i beta
+
+- [x] Oddzielne gałęzie i kanały publikacji; beta opt-in w ustawieniach aktualizacji; podpis i monotoniczne versionCode.
+- [ ] Weryfikacja CI i wydanie stabilne 2.2.1.
+- [ ] Eksperymentalne odpytywanie 2/3 Hz oraz zapis każdej ramki w becie; próby fizyczne przed przeniesieniem do master.
+
 ## Zasady
 
 - Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.

@@ -10,6 +10,7 @@ data class UpdateRelease(
     val signerSha256: String,
     val sizeBytes: Long
 ) {
+    val isBeta: Boolean get() = "-beta." in versionName
     val tag: String get() = "v" + versionName
     val downloadUrl: String get() =
         "https://github.com/Wojtekadamski/UT61D__connect/releases/download/" + tag + "/UT61D-Connect.apk"
@@ -18,8 +19,17 @@ data class UpdateRelease(
 
     companion object {
         const val MAX_APK_BYTES = 100L * 1024L * 1024L
-        private val VERSION = Regex("[0-9]+(?:\\.[0-9]+){1,2}")
+        private val VERSION = Regex("[0-9]+(?:\\.[0-9]+){1,2}(?:-beta\\.[1-9][0-9]*)?")
         private val HASH = Regex("[0-9a-f]{64}")
+
+        fun isBetaTag(tag: String): Boolean = tag.startsWith("v") &&
+            VERSION.matches(tag.removePrefix("v")) && "-beta." in tag
+
+        fun choose(stable: UpdateRelease, beta: UpdateRelease?, betaEnabled: Boolean): UpdateRelease {
+            require(!stable.isBeta)
+            require(beta == null || beta.isBeta)
+            return if (betaEnabled && beta != null && beta.versionCode > stable.versionCode) beta else stable
+        }
 
         fun parse(json: String): UpdateRelease {
             val obj = JSONObject(json)

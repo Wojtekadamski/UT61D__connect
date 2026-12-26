@@ -10,6 +10,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import org.json.JSONArray
 import javax.net.ssl.HttpsURLConnection
 
 class UpdateClient(private val context: Context) {
@@ -36,22 +37,43 @@ class UpdateClient(private val context: Context) {
     fun canUpdate(release: UpdateRelease): Boolean =
         signingHashes(installed()) == listOf(release.signerSha256)
 
-    fun fetchLatest(): UpdateRelease {
-        return withHttps("https://github.com/Wojtekadamski/UT61D__connect/releases/latest/download/update.json") { connection ->
-            connection.inputStream.use { input ->
-                // A metadata asset is tiny; reject unexpectedly large responses.
-                val bytes = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 16_384) { "Nieprawidłowe metadane aktualizacji." }
-                    bytes.write(buffer, 0, count)
-                }
-                UpdateRelease.parse(bytes.toString("UTF-8"))
+    fun fetchLatest(betaChannel: Boolean = false): UpdateRelease {
+        val stable = fetchMetadata("https://github.com/Wojtekadamski/UT61D__connect/releases/latest/download/update.json")
+        require(!stable.isBeta) { "Kanał stabilny wskazuje wydanie beta." }
+        if (!betaChannel) return stable
+        val releases = withHttps("https://api.github.com/repos/Wojtekadamski/UT61D__connect/releases?per_page=30") { connection ->
+            JSONArray(connection.inputStream.use { readLimited(it, 1024 * 1024) })
+        }
+        // Workflow enforces strictly increasing build codes across channels.
+        // GitHub lists recent releases first; only published prereleases with our beta tag format qualify.
+        val betaTag = (0 until releases.length()).asSequence().map { releases.getJSONObject(it) }
+            .filter { it.optBoolean("prerelease") && !it.optBoolean("draft") }
+            .map { it.optString("tag_name") }.firstOrNull { UpdateRelease.isBetaTag(it) }
+        val beta = betaTag?.let { tag ->
+            fetchMetadata("https://github.com/Wojtekadamski/UT61D__connect/releases/download/$tag/update.json").also {
+                require(it.tag == tag && it.isBeta) { "Nieprawidłowe metadane beta." }
             }
+        }
+        return UpdateRelease.choose(stable,beta,true)
+    }
+
+    private fun readLimited(input: java.io.InputStream, max: Int): String {
+        val bytes = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= max) { "Nieprawidłowe metadane aktualizacji." }
+            bytes.write(buffer,0,count)
+        }
+        return bytes.toString("UTF-8")
+    }
+
+    private fun fetchMetadata(url: String): UpdateRelease {
+        return withHttps(url) { connection ->
+            connection.inputStream.use { input -> UpdateRelease.parse(readLimited(input,16_384)) }
         }
     }
 
@@ -96,6 +118,7 @@ class UpdateClient(private val context: Context) {
                 ?: throw IOException("Pobrany plik nie jest poprawnym APK.")
             require(info.packageName == context.packageName) { "Inny identyfikator aplikacji." }
             require(PackageInfoCompat.getLongVersionCode(info) == release.versionCode) { "Inny kod wersji APK." }
+            require(info.versionName == release.versionName) { "Inna nazwa wersji APK." }
             require(signingHashes(info) == signingHashes(installed())) { "Nieprawidłowy podpis APK." }
             require(partial.renameTo(verified)) { "Nie udało się zapisać aktualizacji." }
             return verified
