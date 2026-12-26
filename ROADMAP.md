@@ -112,9 +112,9 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 ## Kanał stabilny i beta
 
 - [x] Oddzielne gałęzie i kanały publikacji; beta opt-in w ustawieniach aktualizacji; podpis i monotoniczne versionCode.
-- [ ] Weryfikacja CI i wydanie stabilne 2.2.1.
+- [x] Weryfikacja CI i [wydanie stabilne 2.2.1](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.2.1).
 - [x] W becie 2.3.0-beta.1: eksperymentalne odpytywanie 2/3 Hz, rzeczywiste tempo ramek, zapis każdej odebranej ramki.
-- [ ] CI i publikacja prerelease 2.3.0-beta.1.
+- [x] CI i podpisana [publikacja prerelease 2.3.0-beta.1](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.1); Latest pozostaje 2.2.1.
 - [ ] Próby fizyczne przed przeniesieniem szybkości do master.
 
 ## Zasady
