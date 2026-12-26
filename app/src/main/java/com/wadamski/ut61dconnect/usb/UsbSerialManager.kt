@@ -16,7 +16,11 @@ import com.wadamski.ut61dconnect.model.UsbDiagnosticDescriptor
 import com.wadamski.ut61dconnect.model.UsbConfigurationDescriptor
 import com.wadamski.ut61dconnect.model.UsbInterfaceDescriptor
 import com.wadamski.ut61dconnect.model.UsbEndpointDescriptor
-import com.wadamski.ut61dconnect.parser.Ut61PlusParser
+import com.wadamski.ut61dconnect.protocol.MeterProtocol
+import com.wadamski.ut61dconnect.protocol.MeterProtocols
+import com.wadamski.ut61dconnect.protocol.MeterTransportKind
+import com.wadamski.ut61dconnect.protocol.MeterByteTransport
+import com.wadamski.ut61dconnect.protocol.CallbackMeterTransport
 import com.wadamski.ut61dconnect.parser.Ut61PlusParser.Companion.hex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +44,6 @@ class UsbSerialManager(context: Context) {
         private const val TAG = "UsbSerialManager"
         private const val WCH_VENDOR_ID = 0x1A86
         private const val CH9329_PRODUCT_ID = 0xE429
-        private const val POLL_INTERVAL_MS = 1000L
         private const val WARNING_INTERVAL_MS = 5000L
         fun isCh9329(vid: Int, pid: Int) = vid == WCH_VENDOR_ID && pid == CH9329_PRODUCT_ID
     }
@@ -59,6 +62,8 @@ class UsbSerialManager(context: Context) {
 
     private val _reception = MutableStateFlow(UsbReception())
     val reception = _reception.asStateFlow()
+    private val _lastConnectedTarget = MutableStateFlow<UsbReconnectTarget?>(null)
+    val lastConnectedTarget = _lastConnectedTarget.asStateFlow()
     private val _connectedDevice = MutableStateFlow<UsbDevice?>(null)
     val connectedDevice = _connectedDevice.asStateFlow()
     private val _isConnected = MutableStateFlow(false)
@@ -101,8 +106,8 @@ class UsbSerialManager(context: Context) {
             })
     }
 
-    fun reconnectTarget(device: UsbDevice, baud: Int): UsbReconnectTarget = UsbReconnectTarget(
-        device.deviceName,device.vendorId,device.productId,runCatching { device.serialNumber }.getOrNull(),baud)
+    fun reconnectTarget(device: UsbDevice, baud: Int, profileId: String): UsbReconnectTarget = UsbReconnectTarget(
+        device.deviceName,device.vendorId,device.productId,runCatching { device.serialNumber }.getOrNull(),baud,profileId)
 
     fun reconnectCandidate(target: UsbReconnectTarget): UsbDevice? {
         val device = usbManager.deviceList[target.name] ?: return null
@@ -112,7 +117,11 @@ class UsbSerialManager(context: Context) {
     }
 
     @Synchronized
-    fun connect(device: UsbDevice, baudRate: Int = 9600) {
+    fun connect(device: UsbDevice, baudRate: Int = 9600, profileId: String = MeterProtocols.DEFAULT_ID) {
+        val protocol = MeterProtocols.find(profileId)
+        if (protocol == null) { log("Nieobsługiwany profil miernika; nie otwieram USB."); return }
+        val kind = if (isCh9329(device.vendorId,device.productId)) MeterTransportKind.CH9329_HID else MeterTransportKind.USB_UART
+        if (kind !in protocol.supportedTransports) { log("Profil nie obsługuje wybranego transportu."); return }
         sessionJob?.cancel()
         val token = ++generation
         _reception.value = UsbReception()
@@ -123,10 +132,11 @@ class UsbSerialManager(context: Context) {
             connectionMutex.withLock {
                 try {
                     if (!usbManager.hasPermission(device)) throw IOException("Brak uprawnień USB.")
-                    if (isCh9329(device.vendorId, device.productId)) {
-                        runHid(device, token)
+                    log("Wybrany profil: ${protocol.displayName}; transport: ${kind.name} (model nie został automatycznie wykryty).")
+                    if (kind == MeterTransportKind.CH9329_HID) {
+                        runHid(device, token, protocol)
                     } else {
-                        runSerial(device, baudRate, token)
+                        runSerial(device, baudRate, token, protocol)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -143,15 +153,15 @@ class UsbSerialManager(context: Context) {
         }
     }
 
-    private suspend fun runHid(device: UsbDevice, token: Long) {
+    private suspend fun runHid(device: UsbDevice, token: Long, protocol: MeterProtocol) {
         val connection = usbManager.openDevice(device) ?: throw IOException("Nie udało się otworzyć USB.")
         try {
             Ch9329HidTransport(connection, device, ::log).use { hid ->
-                if (!markConnected(token, device)) return
+                if (!markConnected(token, device, protocol.id, 9600)) return
                 log("Połączono USB HID CH9329 (1A86:E429), 9600 8N1. Oczekiwanie na miernik.")
-                pollMeasurements(device, token,
-                    send = { hid.write(it) },
-                    read = {
+                pollMeasurements(device, token, protocol, CallbackMeterTransport(MeterTransportKind.CH9329_HID,
+                    writer = { hid.write(it) },
+                    reader = {
                         hid.read()?.let { report ->
                             _rawHexFlow.emit("HID RX [${report.size} B]: ${report.hex()}")
                             Ch9329Report.decode(report) ?: run {
@@ -159,7 +169,7 @@ class UsbSerialManager(context: Context) {
                                 null
                             }
                         }
-                    })
+                    }))
             }
         } finally {
             // Covers transport constructor failure before the use block.
@@ -167,7 +177,7 @@ class UsbSerialManager(context: Context) {
         }
     }
 
-    private suspend fun runSerial(device: UsbDevice, baudRate: Int, token: Long) {
+    private suspend fun runSerial(device: UsbDevice, baudRate: Int, token: Long, protocol: MeterProtocol) {
         val driver = UsbSerialProber.getDefaultProber().probeDevice(device)
             ?: throw IOException("Nieobsługiwane USB VID/PID; nie wymuszam CH34x.")
         val port = driver.ports.firstOrNull() ?: throw IOException("Brak portu szeregowego.")
@@ -178,15 +188,15 @@ class UsbSerialManager(context: Context) {
             // Conventional USB-UART adapters may not expose these signals.
             runCatching { port.dtr = true }
             runCatching { port.rts = true }
-            if (!markConnected(token, device)) return
+            if (!markConnected(token, device, protocol.id, baudRate)) return
             log("Połączono port szeregowy $baudRate 8N1. Oczekiwanie na miernik.")
             val buffer = ByteArray(1024)
-            pollMeasurements(device, token,
-                send = { port.write(it, 500); true },
-                read = {
+            pollMeasurements(device, token, protocol, CallbackMeterTransport(MeterTransportKind.USB_UART,
+                writer = { port.write(it, 500); true },
+                reader = {
                     val count = port.read(buffer, 200)
                     if (count > 0) buffer.copyOf(count) else null
-                })
+                }))
         } finally {
             runCatching { port.close() }
             runCatching { connection.close() }
@@ -196,13 +206,14 @@ class UsbSerialManager(context: Context) {
     private suspend fun pollMeasurements(
         device: UsbDevice,
         token: Long,
-        send: (ByteArray) -> Boolean,
-        read: suspend () -> ByteArray?
+        protocol: MeterProtocol,
+        transport: MeterByteTransport
     ) {
-        val parser = Ut61PlusParser()
+        require(transport.kind in protocol.supportedTransports)
+        val parser = protocol.newSession()
         val tracker = ReceptionTracker(SystemClock.elapsedRealtime())
         var lastPublish = 0L
-        val command = Ut61PlusParser.measurementRequest()
+        val command = protocol.pollRequest()
         var nextPoll = 0L
         var lastValid = SystemClock.elapsedRealtime()
         var lastWarning = lastValid
@@ -219,8 +230,8 @@ class UsbSerialManager(context: Context) {
                 nextPoll = now
                 wasPaused = pausedNow
             }
-            if (!pausedNow && now >= nextPoll) {
-                val sent = try { send(command) } catch (e: Exception) {
+            if (!pausedNow && command != null && now >= nextPoll) {
+                val sent = try { transport.send(command) } catch (e: Exception) {
                     tracker.poll(false); publishReception(token,tracker.snapshot(now,parser.metrics)); throw e
                 }
                 tracker.poll(sent)
@@ -229,14 +240,14 @@ class UsbSerialManager(context: Context) {
                 } else {
                     _rawHexFlow.emit("UART TX nieudany: ${command.hex()}")
                 }
-                nextPoll = now + POLL_INTERVAL_MS
+                nextPoll = now + protocol.pollIntervalMs
             }
-            val payload = read()
+            val payload = transport.receive()
             if (!isCurrent(token)) break
             if (payload != null && payload.isNotEmpty()) {
                 tracker.payload(payload.size)
                 _rawHexFlow.emit("UART RX [${payload.size} B]: ${payload.hex()}")
-                for (reading in parser.feedBytes(payload)) {
+                for (reading in parser.feed(payload)) {
                     if (!isCurrent(token) || measurementsPaused || pausedNow) break
                     lastValid = SystemClock.elapsedRealtime()
                     tracker.delivered(lastValid)
@@ -272,8 +283,9 @@ class UsbSerialManager(context: Context) {
     private fun isCurrent(token: Long) = generation == token
 
     @Synchronized
-    private fun markConnected(token: Long, device: UsbDevice): Boolean {
+    private fun markConnected(token: Long, device: UsbDevice, profileId: String, baud: Int): Boolean {
         if (generation != token) return false
+        _lastConnectedTarget.value = reconnectTarget(device,baud,profileId)
         _connectedDevice.value = device
         _isConnected.value = true
         return true

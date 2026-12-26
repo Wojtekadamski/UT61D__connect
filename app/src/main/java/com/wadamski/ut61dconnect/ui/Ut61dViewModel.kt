@@ -17,6 +17,7 @@ import androidx.lifecycle.viewModelScope
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.UsbReception
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
+import com.wadamski.ut61dconnect.protocol.MeterProtocols
 import com.wadamski.ut61dconnect.model.AlarmRule
 import com.wadamski.ut61dconnect.model.AlarmTracker
 import com.wadamski.ut61dconnect.model.AlarmEvent
@@ -81,6 +82,7 @@ data class Ut61dUiState(
     val deviceList: List<UsbDeviceItem> = emptyList(),
     val reception: UsbReception = UsbReception(),
     val lastUsbTarget: UsbReconnectTarget? = null,
+    val meterProfileId: String = MeterProtocols.DEFAULT_ID,
     val selectedDeviceName: String? = null,
     val isConnected: Boolean = false,
     val baudRate: Int = 9600,
@@ -205,12 +207,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            usbSerialManager.connectedDevice.collect { device ->
-                if (device != null) {
-                    val baud = _uiState.value.baudRate
-                    val target = usbSerialManager.reconnectTarget(device,baud)
-                    _uiState.update { it.copy(lastUsbTarget = target) }
-                }
+            usbSerialManager.lastConnectedTarget.collect { target ->
+                if (target != null) _uiState.update { it.copy(lastUsbTarget = target) }
             }
         }
 
@@ -271,10 +269,25 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectMeterProfile(id: String) {
+        val profile = MeterProtocols.find(id) ?: return
+        val state = _uiState.value
+        if (state.meterProfileId == id || state.isConnected || state.backgroundStarting ||
+            state.backgroundRecording || state.recorder.active || state.recorder.pending) return
+        usbSerialManager.disconnect() // Cancel any unfinished connection attempt.
+        disableAlarm()
+        cancelAutoCapture()
+        _uiState.update { it.copy(meterProfileId = id, baudRate = profile.defaultBaud, latestReading = null) }
+    }
+
     fun reconnectLastUsb() {
         val state = _uiState.value
         val target = state.lastUsbTarget ?: return
-        if (state.isConnected || state.backgroundStarting || state.backgroundRecording || state.recorder.active) return
+        if (state.isConnected || state.backgroundStarting || state.backgroundRecording || state.recorder.active || state.recorder.pending) return
+        if (MeterProtocols.find(target.profileId) == null) {
+            _uiState.update { it.copy(notice = "Poprzedni profil nie jest obsługiwany.") }
+            return
+        }
         val device = usbSerialManager.reconnectCandidate(target)
         if (device == null) {
             scanDevices()
@@ -284,7 +297,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         // Explicit retry never re-arms automation or resumes a completed recording.
         disableAlarm()
         cancelAutoCapture()
-        _uiState.update { it.copy(selectedDeviceName = device.deviceName, baudRate = target.baud) }
+        _uiState.update { it.copy(selectedDeviceName = device.deviceName, baudRate = target.baud, meterProfileId = target.profileId) }
         connectSelectedDevice(device.deviceName)
     }
 
@@ -299,7 +312,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         alarmTracker?.reset()
         _uiState.update { it.copy(latestReading = null, measurementPaused = false,
             alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) }
-        usbSerialManager.connect(device, baudRate)
+        usbSerialManager.connect(device, baudRate, _uiState.value.meterProfileId)
     }
 
     fun disconnect() {
@@ -611,7 +624,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     val output = app.contentResolver.openOutputStream(uri,"wt") ?: throw IOException("Nie można otworzyć pliku.")
                     output.bufferedWriter(Charsets.UTF_8).use { writer ->
                         UsbDiagnosticExport.write(writer,version,Build.VERSION.SDK_INT,System.currentTimeMillis(),
-                            state.isConnected,state.reception,descriptor,state.lastUsbTarget,state.logs,state.rawHexLogs,includeLogs,includeRaw)
+                            state.isConnected,state.reception,descriptor,state.lastUsbTarget,state.logs,state.rawHexLogs,includeLogs,includeRaw,state.meterProfileId)
                     }
                 }
                 _uiState.update { it.copy(notice = "Zapisano diagnostykę USB w pliku JSON.") }

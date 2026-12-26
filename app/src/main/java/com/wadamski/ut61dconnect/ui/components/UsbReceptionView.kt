@@ -4,18 +4,21 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wadamski.ut61dconnect.model.UsbReception
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
+import com.wadamski.ut61dconnect.protocol.MeterProtocols
 import java.util.Locale
 
 @Composable
 fun UsbReceptionDialog(stats: UsbReception, connected: Boolean, last: UsbReconnectTarget?, canRetry: Boolean,
-    onRetry: () -> Unit, onDismiss: () -> Unit) {
+    onRetry: () -> Unit, onDismiss: () -> Unit, profileId: String = MeterProtocols.DEFAULT_ID,
+    onSelectProfile: (String) -> Unit = {}) {
     val parser = stats.parser
+    var showProfiles by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Jakość odbioru USB") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
@@ -27,6 +30,18 @@ fun UsbReceptionDialog(stats: UsbReception, connected: Boolean, last: UsbReconne
                     stats.lastAgeMs >= 5000L -> "Brak świeżych pomiarów"
                     else -> "USB aktywne"
                 }, fontWeight = FontWeight.Bold)
+                Text("Profil miernika: " + (MeterProtocols.find(profileId)?.displayName ?: "Nieobsługiwany"),fontWeight = FontWeight.Bold)
+                Text("Profil wybrany niezależnie od kabla. Model nie jest automatycznie rozpoznawany.",style = MaterialTheme.typography.bodySmall)
+                if (MeterProtocols.supported.size > 1) {
+                    Box {
+                        OutlinedButton(onClick = { showProfiles = true },enabled = canRetry) { Text("Wybierz profil") }
+                        DropdownMenu(expanded = showProfiles,onDismissRequest = { showProfiles = false }) {
+                            MeterProtocols.supported.forEach { profile ->
+                                DropdownMenuItem(text = { Text(profile.displayName) },onClick = { showProfiles = false; onSelectProfile(profile.id) })
+                            }
+                        }
+                    }
+                }
                 Text("Czas od otwarcia: ${seconds(stats.durationMs)}")
                 Text("Zapytania wysłane / nieudane: ${stats.requestsOk} / ${stats.requestsFailed}")
                 Text("Odebrane bajty UART: ${stats.payloadBytes}")
@@ -47,6 +62,7 @@ fun UsbReceptionDialog(stats: UsbReception, connected: Boolean, last: UsbReconne
                 if (last != null) {
                     HorizontalDivider()
                     Text("Poprzedni kabel: " + String.format(Locale.US,"%04X:%04X",last.vendorId,last.productId) + " • ${last.name} • ${last.baud}")
+                    Text("Poprzedni profil: " + (MeterProtocols.find(last.profileId)?.displayName ?: last.profileId),style = MaterialTheme.typography.bodySmall)
                     Text("Ponowienie tylko dla poprzedniego adresu i identyfikatorów, z weryfikacją numeru seryjnego, jeśli był dostępny. Nie wznawia alarmu ani zapisanej rejestracji.",style = MaterialTheme.typography.bodySmall)
                 }
             }

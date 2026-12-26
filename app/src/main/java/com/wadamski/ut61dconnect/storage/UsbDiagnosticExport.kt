@@ -11,7 +11,7 @@ import java.io.Writer
 object UsbDiagnosticExport {
     fun write(writer: Writer, version: String, androidApi: Int, generatedAt: Long, connected: Boolean,
         reception: UsbReception, selectedDevice: UsbDiagnosticDescriptor?, lastTarget: UsbReconnectTarget?,
-        logs: List<String>, raw: List<String>, includeLogs: Boolean, includeRaw: Boolean) {
+        logs: List<String>, raw: List<String>, includeLogs: Boolean, includeRaw: Boolean, selectedProfileId: String? = null) {
         fun sanitize(text: String): String {
             val redacted = Regex("/dev/bus/(?:usb/)?[0-9]+/[0-9]+").replace(text.take(4096),"[USB address]")
             val serial = lastTarget?.serial?.takeIf { it.isNotBlank() }
@@ -20,9 +20,11 @@ object UsbDiagnosticExport {
         val root = JSONObject().apply {
             put("schema",1); put("appVersion",version); put("androidApi",androidApi); put("generatedAtMs",generatedAt)
             put("connected",connected)
+            put("selectedMeterProfile",selectedProfileId ?: JSONObject.NULL)
+            put("modelDetection","manual-profile-not-confirmed")
             put("includesOperationalLogs",includeLogs); put("includesRawMeasurementData",includeRaw)
             put("selectedDevice",selectedDevice?.let(::descriptor) ?: JSONObject.NULL)
-            put("previousDevice",lastTarget?.let { JSONObject().put("vendorId",it.vendorId).put("productId",it.productId).put("baud",it.baud) } ?: JSONObject.NULL)
+            put("previousDevice",lastTarget?.let { JSONObject().put("vendorId",it.vendorId).put("productId",it.productId).put("baud",it.baud).put("profileId",it.profileId) } ?: JSONObject.NULL)
             put("reception",JSONObject().apply {
                 put("durationMs",reception.durationMs); put("requestsOk",reception.requestsOk); put("requestsFailed",reception.requestsFailed)
                 put("payloadBytes",reception.payloadBytes); put("delivered",reception.delivered)

@@ -82,7 +82,7 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 
 - [x] Eksport raportu PDF wybranego segmentu: wykres, statystyki, notatki, parametry sesji, znaczniki, opcjonalne zdjęcie
 - [x] Weryfikacja CI i wydanie 2.1
-- [ ] Weryfikacja CI i wydanie 2.1.1
+- [x] Weryfikacja CI i wydanie 2.1.1
 - [ ] Próba otwarcia raportu PDF na fizycznym urządzeniu
 - [x] Porównanie zgodnych przebiegów i statystyki obu serii (1.9.2)
 - [x] Statystyki i zmiana między końcami wybranego segmentu w raporcie
@@ -90,9 +90,12 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Testy modelu raportu i eksportu, układ przewijanych akcji, aktualizacja dokumentacji
 - [ ] Próba czytelności i działania na małym fizycznym ekranie
 
-## 2.2 — Wiele modeli mierników (po uzyskaniu dokumentacji)
+## 2.2 — Przygotowanie obsługi wielu modeli mierników
 
-- [ ] Wspólny interfejs sterownika protokołu, transporty i wykrywanie modelu niezależnie od kabla
+- [x] Wspólny interfejs sterownika protokołu i transportów, jawny rejestr profili niezależny od kabla (jedyny profil UT61D+)
+- [x] Instrukcja implementacji i wymagania dokumentacji producenta: [PROTOCOLS.md](PROTOCOLS.md)
+- [ ] Weryfikacja CI i wydanie 2.2
+- [ ] Automatyczne rozpoznawanie modelu niezależnie od kabla (oczekuje na udokumentowany identyfikator modelu)
 - [x] Narzędzia diagnostyczne do eksportu deskryptorów USB i opcjonalnych próbek ramek (2.1.1; bez odczytu numeru seryjnego z deskryptorów)
 - [ ] Obsługa konkretnych nowych modeli po otrzymaniu specyfikacji i możliwości fizycznego testu (oczekuje na odpowiedź UNI-T)
 

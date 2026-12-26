@@ -523,7 +523,8 @@ fun Ut61dScreen(
     }
     if (showUsbReception && advancedMode) {
         UsbReceptionDialog(uiState.reception, uiState.isConnected, uiState.lastUsbTarget,
-            canRetry = !uiState.isConnected && !uiState.backgroundStarting && !uiState.backgroundRecording && !uiState.recorder.active,
+            profileId = uiState.meterProfileId, onSelectProfile = viewModel::selectMeterProfile,
+            canRetry = !uiState.isConnected && !uiState.backgroundStarting && !uiState.backgroundRecording && !uiState.recorder.active && !uiState.recorder.pending,
             onRetry = viewModel::reconnectLastUsb, onDismiss = { showUsbReception = false })
     }
     if (showComparison && advancedMode) {

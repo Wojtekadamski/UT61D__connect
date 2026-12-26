@@ -175,6 +175,8 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 
 **Pakiet diagnostyczny (2.1.1):** w USB RAW wybierz „Eksport”. Lokalny JSON zawiera jakość odbioru, wersję aplikacji, API Androida i deskryptory wybranego urządzenia dostępne bez otwierania kabla (VID/PID, konfiguracje, interfejsy, endpointy). Nie eksportuje numeru seryjnego ani adresu USB jako pól. Logi operacyjne są opcjonalne i bez wpisów pomiarowych; surowe ramki są domyślnie wyłączone, ponieważ mogą zawierać dane pomiarowe lub identyfikatory urządzenia. Surowe ramki nie są anonimizowane. Przed przekazaniem pliku do supportu sprawdź jego zawartość. Brak automatycznej wysyłki do sieci.
 
+**Profile mierników (2.2):** protokół miernika i transport USB są rozdzielone; aktualnie jedyny obsługiwany profil to UT61D+. Profil jest jawnie wyświetlany w Jakości USB, nie jest automatycznie identyfikowany z VID/PID kabla. Dla kolejnych modeli potrzebujemy dokumentacji producenta i prób fizycznych. [Architektura i wymagania protokołów](PROTOCOLS.md).
+
 Niezapisany bufor jest przechowywany w pamięci sesji. Zapisz serię przed zamknięciem aplikacji; odinstalowanie usuwa prywatne archiwum, dlatego ważne dane warto eksportować.
 
 ### Kontrolka ciągłości
@@ -220,7 +222,7 @@ Na Windows:
 .\gradlew.bat :app:assembleDebug
 ```
 
-**Status:** 43 testy jednostkowe sprawdzono przy użyciu kompilatora Kotlin i JUnit, w tym parser, format HID, fallback zapisu, skalowanie wykresu, trwałość archiwum, CSV, progi ciągłości oraz preferencje wyglądu. Zmienione klasy aplikacji i ekrany Compose skompilowano z bibliotekami projektu. Pełny build APK oraz fizyczne testy wszystkich funkcji pozostają do weryfikacji w Android Studio.
+**Status:** GitHub Actions uruchamia testy jednostkowe, tworzy APK, sprawdza podpis i wersję oraz publikuje pliki wydania. Próby na fizycznym mierniku/telefonie pozostają do wykonania zgodnie z checklistą w [ROADMAP.md](ROADMAP.md).
 
 ## Rozwiązywanie problemów
 

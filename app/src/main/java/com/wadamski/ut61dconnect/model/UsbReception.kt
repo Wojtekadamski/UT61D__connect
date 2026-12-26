@@ -70,7 +70,7 @@ class ReceptionTracker(private val startedMs: Long, private val gapThresholdMs: 
     }
 }
 
-data class UsbReconnectTarget(val name: String, val vendorId: Int, val productId: Int, val serial: String?, val baud: Int) {
+data class UsbReconnectTarget(val name: String, val vendorId: Int, val productId: Int, val serial: String?, val baud: Int, val profileId: String = "ut61d-plus") {
     /** Do not silently select a different address or a different identifiable cable. */
     fun matches(name: String, vendorId: Int, productId: Int, serial: String?): Boolean =
         this.name == name && this.vendorId == vendorId && this.productId == productId &&
