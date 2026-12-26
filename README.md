@@ -100,6 +100,7 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 
 - Zakładka **Historia** pokazuje ostatnie 100 odczytów i aktualne statystyki.
 - **Wykres** wyświetla ostatnie 100 ramek; przyciski **Pełny ekran** i **Wstrzymaj widok** ułatwiają analizę.
+- Na mniejszych ekranach zakładki znajdują się nad treścią. **Pomiary** zawierają przewijane kontrolki i historię, a **Wykres** korzysta z całej dostępnej powierzchni. Przy małej wysokości można przewinąć wykres zamiast zmniejszać obszar rysowania.
 - Oś X przedstawia czas, oś Y wartość w jednostce miernika. Zmiana trybu lub jednostki rozpoczyna nową jednorodną serię dla statystyk i wykresu na żywo.
 - OL oraz dłuższe przerwy w danych pozostawiają przerwę w linii.
 - **Pauza / Wznów** zatrzymuje lub wznawia rzeczywiste odpytywanie miernika. Pauza widoku wykresu nie przerywa rejestracji.

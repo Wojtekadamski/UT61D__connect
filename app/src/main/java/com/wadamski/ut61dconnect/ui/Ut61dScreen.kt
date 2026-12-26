@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.wadamski.ut61dconnect.usb.UsbSerialManager
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
+import com.wadamski.ut61dconnect.model.usesCompactDashboard
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.ui.components.MultimeterDisplay
@@ -202,132 +205,147 @@ fun Ut61dScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(12.dp)
         ) {
-            if (selectedTab != 3) {
-            DeviceSelectionSection(
-                deviceList = uiState.deviceList,
-                selectedDeviceName = uiState.selectedDeviceName,
-                onScanClick = { viewModel.scanDevices() },
-                onSelectDevice = { viewModel.selectDevice(it) },
-                onRequestPermission = { deviceName ->
-                    requestUsbPermission(context, deviceName)
-                }
+            val compact = usesCompactDashboard(
+                maxWidth.value, maxHeight.value, LocalDensity.current.fontScale
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            ControlsToolbar(
-                baudRate = uiState.baudRate,
-                fixedHid = uiState.deviceList.firstOrNull { it.deviceName == uiState.selectedDeviceName }?.let {
-                    UsbSerialManager.isCh9329(it.vendorId, it.productId)
-                } == true,
-                isConnected = uiState.isConnected,
-                baudDropdownExpanded = baudDropdownExpanded,
-                onBaudExpandedChange = { baudDropdownExpanded = it },
-                onSelectBaud = { baud ->
-                    viewModel.setBaudRate(baud)
-                    baudDropdownExpanded = false
-                },
-                onConnectClick = {
-                    val devName = uiState.selectedDeviceName
-                    if (devName != null) {
-                        requestUsbPermissionAndConnect(context, devName, viewModel)
-                    } else {
-                        Toast.makeText(context, "Wybierz urządzenie USB!", Toast.LENGTH_SHORT).show()
+            val measurementHeader: @Composable () -> Unit = {
+                DeviceSelectionSection(
+                    deviceList = uiState.deviceList,
+                    selectedDeviceName = uiState.selectedDeviceName,
+                    onScanClick = { viewModel.scanDevices() },
+                    onSelectDevice = { viewModel.selectDevice(it) },
+                    onRequestPermission = { deviceName ->
+                        requestUsbPermission(context, deviceName)
                     }
-                },
-                onDisconnectClick = { viewModel.disconnect() },
-                onClearStatsClick = {
-                    if (uiState.captureCount > 0) resetConfirmation = true
-                    else { frozenChart = null; viewModel.clearStats() }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            MultimeterDisplay(
-                reading = uiState.latestReading,
-                isConnected = uiState.isConnected,
-                modifier = Modifier.fillMaxWidth(),
-                measurementPaused = uiState.measurementPaused
-            )
-
-            CaptureToolbar(
-                isConnected = uiState.isConnected,
-                paused = uiState.measurementPaused,
-                captureCount = uiState.captureCount,
-                saving = uiState.saving,
-                onTogglePause = viewModel::toggleMeasurementPause,
-                onSnapshot = viewModel::saveSnapshot,
-                onSaveSeries = viewModel::saveSeries
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            StatisticsCard(
-                min = uiState.minReading,
-                max = uiState.maxReading,
-                avg = uiState.avgReading,
-                packets = uiState.totalPackets,
-                unit = uiState.latestReading?.unit ?: ""
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            }
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Historia (${uiState.readingHistory.size})") }
                 )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Wykres") }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("USB RAW") }
-                )
-                Tab(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    text = { Text("Zapisane (${uiState.savedRecords.size})") }
-                )
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            when (selectedTab) {
-                0 -> HistoryListSection(history = uiState.readingHistory)
-                1 -> MeasurementChartView(
-                    readings = chartReadings,
-                    paused = frozenChart != null,
+                ControlsToolbar(
+                    baudRate = uiState.baudRate,
+                    fixedHid = uiState.deviceList.firstOrNull { it.deviceName == uiState.selectedDeviceName }?.let {
+                        UsbSerialManager.isCh9329(it.vendorId, it.productId)
+                    } == true,
                     isConnected = uiState.isConnected,
-                    hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
-                    expanded = false,
-                    onTogglePause = toggleChartPause,
-                    onToggleExpand = { chartExpanded = true },
-                    modifier = Modifier.fillMaxSize()
+                    baudDropdownExpanded = baudDropdownExpanded,
+                    onBaudExpandedChange = { baudDropdownExpanded = it },
+                    onSelectBaud = { baud ->
+                        viewModel.setBaudRate(baud)
+                        baudDropdownExpanded = false
+                    },
+                    onConnectClick = {
+                        val devName = uiState.selectedDeviceName
+                        if (devName != null) {
+                            requestUsbPermissionAndConnect(context, devName, viewModel)
+                        } else {
+                            Toast.makeText(context, "Wybierz urządzenie USB!", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onDisconnectClick = { viewModel.disconnect() },
+                    onClearStatsClick = {
+                        if (uiState.captureCount > 0) resetConfirmation = true
+                        else { frozenChart = null; viewModel.clearStats() }
+                    }
                 )
-                2 -> RawConsoleSection(
-                    logs = uiState.logs,
-                    rawHex = uiState.rawHexLogs,
-                    onClearLogs = { viewModel.clearLogs() }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                MultimeterDisplay(
+                    reading = uiState.latestReading,
+                    isConnected = uiState.isConnected,
+                    modifier = Modifier.fillMaxWidth(),
+                    measurementPaused = uiState.measurementPaused
                 )
-                3 -> SavedMeasurementsView(
-                    records = uiState.savedRecords,
-                    onOpen = viewModel::openRecord,
-                    onExport = exportCsv,
-                    onDelete = viewModel::deleteRecord
+
+                CaptureToolbar(
+                    isConnected = uiState.isConnected,
+                    paused = uiState.measurementPaused,
+                    captureCount = uiState.captureCount,
+                    saving = uiState.saving,
+                    onTogglePause = viewModel::toggleMeasurementPause,
+                    onSnapshot = viewModel::saveSnapshot,
+                    onSaveSeries = viewModel::saveSeries
                 )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                StatisticsCard(
+                    min = uiState.minReading,
+                    max = uiState.maxReading,
+                    avg = uiState.avgReading,
+                    packets = uiState.totalPackets,
+                    unit = uiState.latestReading?.unit ?: ""
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+            }
+            val dashboardTabs: @Composable () -> Unit = {
+                TabRow(selectedTabIndex = selectedTab) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = { Text(if (compact) "Pomiary" else "Historia (${uiState.readingHistory.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = { Text("Wykres") }
+                    )
+                    Tab(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        text = { Text(if (compact) "USB" else "USB RAW", maxLines = 1) }
+                    )
+                    Tab(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        text = { Text(if (compact) "Zapisane" else "Zapisane (${uiState.savedRecords.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
+            }
+            Column(Modifier.fillMaxSize()) {
+                // Compact windows keep navigation visible and dedicate the entire
+                // remaining surface to the selected tab, rather than starving the chart.
+                if (compact) dashboardTabs()
+                if (!compact && selectedTab != 3) measurementHeader()
+                if (!compact) dashboardTabs()
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (selectedTab) {
+                        0 -> HistoryListSection(
+                            history = uiState.readingHistory,
+                            header = if (compact) measurementHeader else null
+                        )
+                        1 -> MeasurementChartView(
+                            readings = chartReadings,
+                            paused = frozenChart != null,
+                            isConnected = uiState.isConnected,
+                            hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
+                            expanded = false,
+                            onTogglePause = toggleChartPause,
+                            onToggleExpand = { chartExpanded = true },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        2 -> RawConsoleSection(
+                            logs = uiState.logs,
+                            rawHex = uiState.rawHexLogs,
+                            onClearLogs = { viewModel.clearLogs() }
+                        )
+                        3 -> SavedMeasurementsView(
+                            records = uiState.savedRecords,
+                            onOpen = viewModel::openRecord,
+                            onExport = exportCsv,
+                            onDelete = viewModel::deleteRecord
+                        )
+                    }
+                }
             }
         }
     }
@@ -533,10 +551,13 @@ private fun StatItem(label: String, value: String) {
 }
 
 @Composable
-private fun HistoryListSection(history: List<Ut61dReading>) {
+private fun HistoryListSection(
+    history: List<Ut61dReading>,
+    header: (@Composable () -> Unit)? = null
+) {
     val dateFormat = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()) }
 
-    if (history.isEmpty()) {
+    if (history.isEmpty() && header == null) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -545,6 +566,19 @@ private fun HistoryListSection(history: List<Ut61dReading>) {
         }
     } else {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
+            if (header != null) {
+                item { Column { header() } }
+                item {
+                    Text("Historia (${history.size})", fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(vertical = 8.dp))
+                }
+            }
+            if (history.isEmpty()) {
+                item {
+                    Text("Brak odebranych pomiarów. Naciśnij 'Połącz'.", color = Color.Gray,
+                        modifier = Modifier.padding(vertical = 12.dp))
+                }
+            }
             items(history) { reading ->
                 Row(
                     modifier = Modifier

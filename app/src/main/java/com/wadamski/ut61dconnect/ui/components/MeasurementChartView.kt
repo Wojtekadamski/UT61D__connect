@@ -2,12 +2,17 @@ package com.wadamski.ut61dconnect.ui.components
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -28,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wadamski.ut61dconnect.model.MeasurementChart
+import com.wadamski.ut61dconnect.model.needsScrollableChart
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,73 +62,84 @@ fun MeasurementChartView(
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 1.dp
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val scrollable = needsScrollableChart(maxHeight.value, LocalDensity.current.fontScale)
+            Column(
+                modifier = (if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    else Modifier.fillMaxSize()).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    when {
-                        archived -> "ZAPISANY WYKRES"
-                        paused -> "PAUZA"
-                        isConnected && hasLiveReading -> "NA ŻYWO"
-                        isConnected -> "BRAK NOWYCH DANYCH"
-                        else -> "ARCHIWUM"
-                    },
-                    color = if (paused || !isConnected || !hasLiveReading) colorScheme.onSurfaceVariant else colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
-                Text(
-                    text = chart?.let { "${it.validCount}/${it.samples.size} pomiarów • ${it.unit}" }
-                        ?: "Brak danych liczbowych",
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant
-                )
-            }
-            if (!archived) Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = onTogglePause,
-                    enabled = paused || readings.isNotEmpty()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (paused) "Wznów widok" else "Wstrzymaj widok")
-                }
-                Button(onClick = onToggleExpand) {
-                    Text(if (expanded) "Zamknij" else "Pełny ekran")
-                }
-            }
-
-            if (chart == null) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text(
-                        if (readings.isEmpty()) "Oczekiwanie na pomiary…" else "Brak wartości do narysowania (OL / NCV).",
+                        when {
+                            archived -> "ZAPISANY WYKRES"
+                            paused -> "PAUZA"
+                            isConnected && hasLiveReading -> "NA ŻYWO"
+                            isConnected -> "BRAK NOWYCH DANYCH"
+                            else -> "ARCHIWUM"
+                        },
+                        color = if (paused || !isConnected || !hasLiveReading) colorScheme.onSurfaceVariant else colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = chart?.let { "${it.validCount}/${it.samples.size} pomiarów • ${it.unit}" }
+                            ?: "Brak danych liczbowych",
+                        fontSize = 12.sp,
                         color = colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        modifier = Modifier.weight(1f)
                     )
                 }
-            } else {
-                if (last != null) {
+                if (!archived) Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onTogglePause,
+                        enabled = paused || readings.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                    ) {
+                        Text(if (paused) "Wznów widok" else "Wstrzymaj widok")
+                    }
+                    Button(onClick = onToggleExpand, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
+                        Text(if (expanded) "Zamknij" else "Pełny ekran")
+                    }
+                }
+
+                if (chart == null) {
+                    Box(if (scrollable) Modifier.fillMaxWidth().height(150.dp) else Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (readings.isEmpty()) "Oczekiwanie na pomiary…" else "Brak wartości do narysowania (OL / NCV).",
+                            color = colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                    }
+                } else {
+                    if (last != null) {
+                        Text(
+                            "Ostatni: ${last.formattedValue} ${last.unit}",
+                            color = colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
+                        )
+                    }
+                    ChartCanvas(chart, if (scrollable) Modifier.fillMaxWidth().height(180.dp)
+                        else Modifier.fillMaxWidth().weight(1f))
                     Text(
-                        "Ostatni: ${last.formattedValue} ${last.unit}",
-                        color = colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp
+                        if (archived) "Czas (HH:mm:ss) • zapisane ramki" else "Czas (HH:mm:ss) • ostatnie maks. $maxSamples ramek",
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp
                     )
                 }
-                ChartCanvas(chart, Modifier.fillMaxWidth().weight(1f))
-                Text(
-                    if (archived) "Czas (HH:mm:ss) • zapisane ramki" else "Czas (HH:mm:ss) • ostatnie maks. $maxSamples ramek",
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp
-                )
             }
         }
     }
