@@ -173,6 +173,8 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 
 **Raport PDF (2.1):** w zaawansowanym archiwum otwórz zapis i wybierz „PDF”. Dla wielu segmentów wybierz właściwy segment strzałkami; raport obejmuje ten segment oraz metadane całego rekordu. Zawiera daty, projekt, nazwę, notatki, wykres, statystyki po przeliczeniu jednostek, zmianę i tempo między pierwszą i ostatnią ważną próbką, znaczniki oraz opcjonalne zdjęcie (zaznacz „Dołącz zdjęcie”). HOLD i nieliczbowe wartości są wyłączone ze statystyk; przerwy nie są interpolowane. PDF jest zapisywany przez systemowy wybór pliku i nie jest świadectwem wzorcowania. CSV i JSON nadal eksportują cały zapis.
 
+**Pakiet diagnostyczny (2.1.1):** w USB RAW wybierz „Eksport”. Lokalny JSON zawiera jakość odbioru, wersję aplikacji, API Androida i deskryptory wybranego urządzenia dostępne bez otwierania kabla (VID/PID, konfiguracje, interfejsy, endpointy). Nie eksportuje numeru seryjnego ani adresu USB jako pól. Logi operacyjne są opcjonalne i bez wpisów pomiarowych; surowe ramki są domyślnie wyłączone, ponieważ mogą zawierać dane pomiarowe lub identyfikatory urządzenia. Surowe ramki nie są anonimizowane. Przed przekazaniem pliku do supportu sprawdź jego zawartość. Brak automatycznej wysyłki do sieci.
+
 Niezapisany bufor jest przechowywany w pamięci sesji. Zapisz serię przed zamknięciem aplikacji; odinstalowanie usuwa prywatne archiwum, dlatego ważne dane warto eksportować.
 
 ### Kontrolka ciągłości

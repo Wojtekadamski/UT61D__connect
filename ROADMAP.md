@@ -81,17 +81,19 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 ## 2.1 — Raportowanie i jakość danych
 
 - [x] Eksport raportu PDF wybranego segmentu: wykres, statystyki, notatki, parametry sesji, znaczniki, opcjonalne zdjęcie
-- [ ] Weryfikacja CI i wydanie 2.1
+- [x] Weryfikacja CI i wydanie 2.1
+- [ ] Weryfikacja CI i wydanie 2.1.1
 - [ ] Próba otwarcia raportu PDF na fizycznym urządzeniu
 - [x] Porównanie zgodnych przebiegów i statystyki obu serii (1.9.2)
 - [x] Statystyki i zmiana między końcami wybranego segmentu w raporcie
-- [ ] Ulepszony ekran diagnostyki z jakością odbioru i eksportem logów
-- [ ] Testy regresji, czytelność małych ekranów i aktualizacja dokumentacji
+- [x] Ulepszony ekran diagnostyki z jakością odbioru i świadomym lokalnym eksportem JSON logów / opcjonalnych ramek surowych
+- [x] Testy modelu raportu i eksportu, układ przewijanych akcji, aktualizacja dokumentacji
+- [ ] Próba czytelności i działania na małym fizycznym ekranie
 
 ## 2.2 — Wiele modeli mierników (po uzyskaniu dokumentacji)
 
 - [ ] Wspólny interfejs sterownika protokołu, transporty i wykrywanie modelu niezależnie od kabla
-- [ ] Narzędzia diagnostyczne do eksportu deskryptorów USB i próbek ramek
+- [x] Narzędzia diagnostyczne do eksportu deskryptorów USB i opcjonalnych próbek ramek (2.1.1; bez odczytu numeru seryjnego z deskryptorów)
 - [ ] Obsługa konkretnych nowych modeli po otrzymaniu specyfikacji i możliwości fizycznego testu (oczekuje na odpowiedź UNI-T)
 
 ## Zasady

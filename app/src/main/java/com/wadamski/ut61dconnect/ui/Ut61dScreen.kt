@@ -15,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -120,6 +123,7 @@ fun Ut61dScreen(
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
+    var showDiagnosticsExport by rememberSaveable { mutableStateOf(false) }
     var showUsbReception by rememberSaveable { mutableStateOf(false) }
     var showComparison by rememberSaveable { mutableStateOf(false) }
     var showProfiles by rememberSaveable { mutableStateOf(false) }
@@ -149,6 +153,11 @@ fun Ut61dScreen(
         if (uiState.autoCapture.active) "AUTO • oczekiwanie" else null,
         if (advancedMode) uiState.passFailResult?.status?.label else null
     ).joinToString(" • ").takeIf { it.isNotBlank() }
+    var diagnosticLogs by rememberSaveable { mutableStateOf(true) }
+    var diagnosticRaw by rememberSaveable { mutableStateOf(false) }
+    val diagnosticLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportUsbDiagnostics(uri,diagnosticLogs,diagnosticRaw)
+    }
     var pendingBgDuration by rememberSaveable { mutableIntStateOf(0) }
     var pendingBgInterval by rememberSaveable { mutableIntStateOf(0) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -474,7 +483,8 @@ fun Ut61dScreen(
                             logs = uiState.logs,
                             rawHex = uiState.rawHexLogs,
                             onClearLogs = { viewModel.clearLogs() },
-                            onReception = { showUsbReception = true }
+                            onReception = { showUsbReception = true },
+                            onExport = { diagnosticLogs = true; diagnosticRaw = false; showDiagnosticsExport = true }
                         )
                         3 -> SavedMeasurementsView(
                             records = uiState.savedRecords,
@@ -490,6 +500,27 @@ fun Ut61dScreen(
         }
     }
 
+    if (showDiagnosticsExport && advancedMode) {
+        AlertDialog(onDismissRequest = { showDiagnosticsExport = false },title = { Text("Eksport diagnostyki USB") },
+            text = { Column {
+                Text("Zapisz lokalny JSON z jakością odbioru i deskryptorami wybranego urządzenia. Aplikacja nie wysyła pliku do internetu.")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(diagnosticLogs,{ diagnosticLogs = it })
+                    Text("Logi operacyjne (bez odczytów)")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(diagnosticRaw,{ diagnosticRaw = it })
+                    Text("Dołącz surowe ramki")
+                }
+                Text("Surowe ramki mogą zawierać dane pomiarowe i identyfikatory urządzenia. Sprawdź plik przed udostępnieniem.",
+                    style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = {
+                showDiagnosticsExport = false
+                diagnosticLauncher.launch("UT61D_diagnostyka_${System.currentTimeMillis()}.json")
+            }) { Text("Zapisz JSON") } },
+            dismissButton = { TextButton(onClick = { showDiagnosticsExport = false }) { Text("Anuluj") } })
+    }
     if (showUsbReception && advancedMode) {
         UsbReceptionDialog(uiState.reception, uiState.isConnected, uiState.lastUsbTarget,
             canRetry = !uiState.isConnected && !uiState.backgroundStarting && !uiState.backgroundRecording && !uiState.recorder.active,
@@ -842,15 +873,17 @@ private fun RawConsoleSection(
     logs: List<String>,
     rawHex: List<String>,
     onClearLogs: () -> Unit,
-    onReception: () -> Unit
+    onReception: () -> Unit,
+    onExport: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onReception) { Text("Jakość USB", fontSize = 11.sp) }
+            OutlinedButton(onClick = onExport) { Text("Eksport", fontSize = 11.sp) }
             OutlinedButton(onClick = onClearLogs) { Text("Wyczyść logi", fontSize = 10.sp) }
         }
 

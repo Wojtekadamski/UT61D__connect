@@ -12,6 +12,10 @@ import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.UsbReception
 import com.wadamski.ut61dconnect.model.ReceptionTracker
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
+import com.wadamski.ut61dconnect.model.UsbDiagnosticDescriptor
+import com.wadamski.ut61dconnect.model.UsbConfigurationDescriptor
+import com.wadamski.ut61dconnect.model.UsbInterfaceDescriptor
+import com.wadamski.ut61dconnect.model.UsbEndpointDescriptor
 import com.wadamski.ut61dconnect.parser.Ut61PlusParser
 import com.wadamski.ut61dconnect.parser.Ut61PlusParser.Companion.hex
 import kotlinx.coroutines.CancellationException
@@ -78,6 +82,24 @@ class UsbSerialManager(context: Context) {
     }
 
     fun getUsbDevice(deviceName: String): UsbDevice? = usbManager.deviceList[deviceName]
+
+    /** Read Android's enumerated descriptors, without opening or probing USB. */
+    fun diagnosticDescriptor(name: String?): UsbDiagnosticDescriptor? {
+        val device = name?.let { usbManager.deviceList[it] } ?: return null
+        return UsbDiagnosticDescriptor(device.vendorId,device.productId,device.deviceClass,device.deviceSubclass,
+            device.deviceProtocol,device.configurationCount,(0 until device.configurationCount.coerceAtMost(32)).map { ci ->
+                val cfg = device.getConfiguration(ci)
+                UsbConfigurationDescriptor(cfg.id,cfg.maxPower,cfg.isSelfPowered,cfg.isRemoteWakeup,cfg.interfaceCount,
+                    (0 until cfg.interfaceCount.coerceAtMost(64)).map { ii ->
+                        val intf = cfg.getInterface(ii)
+                        UsbInterfaceDescriptor(intf.id,intf.alternateSetting,intf.interfaceClass,intf.interfaceSubclass,
+                            intf.interfaceProtocol,intf.endpointCount,(0 until intf.endpointCount.coerceAtMost(32)).map { ei ->
+                                val ep = intf.getEndpoint(ei)
+                                UsbEndpointDescriptor(ep.address,ep.direction,ep.type,ep.maxPacketSize,ep.interval)
+                            })
+                    })
+            })
+    }
 
     fun reconnectTarget(device: UsbDevice, baud: Int): UsbReconnectTarget = UsbReconnectTarget(
         device.deviceName,device.vendorId,device.productId,runCatching { device.serialNumber }.getOrNull(),baud)

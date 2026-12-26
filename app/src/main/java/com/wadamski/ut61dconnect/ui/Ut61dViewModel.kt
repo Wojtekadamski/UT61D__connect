@@ -54,6 +54,7 @@ import com.wadamski.ut61dconnect.storage.AlarmEventCsv
 import com.wadamski.ut61dconnect.storage.MeasurementProfileStore
 import java.util.UUID
 import com.wadamski.ut61dconnect.storage.MeasurementStore
+import com.wadamski.ut61dconnect.storage.UsbDiagnosticExport
 import com.wadamski.ut61dconnect.storage.SessionPhoto
 import com.wadamski.ut61dconnect.storage.MeasurementPng
 import com.wadamski.ut61dconnect.storage.MeasurementPdf
@@ -596,6 +597,30 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAlarmEvents() {
         alarmJournal.save(emptyList())
         _uiState.update { it.copy(alarmEvents = emptyList()) }
+    }
+
+    fun exportUsbDiagnostics(uri: Uri, includeLogs: Boolean, includeRaw: Boolean) {
+        val state = _uiState.value
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    @Suppress("DEPRECATION")
+                    val version = app.packageManager.getPackageInfo(app.packageName,0).versionName ?: "unknown"
+                    val descriptor = usbSerialManager.diagnosticDescriptor(state.selectedDeviceName)
+                    val output = app.contentResolver.openOutputStream(uri,"wt") ?: throw IOException("Nie można otworzyć pliku.")
+                    output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        UsbDiagnosticExport.write(writer,version,Build.VERSION.SDK_INT,System.currentTimeMillis(),
+                            state.isConnected,state.reception,descriptor,state.lastUsbTarget,state.logs,state.rawHexLogs,includeLogs,includeRaw)
+                    }
+                }
+                _uiState.update { it.copy(notice = "Zapisano diagnostykę USB w pliku JSON.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd eksportu diagnostyki: ${e.message}") }
+            }
+        }
     }
 
     fun exportAlarmEvents(uri: Uri) {
