@@ -11,7 +11,7 @@ enum class MeterTransportKind { CH9329_HID, USB_UART }
 interface MeterByteTransport {
     val kind: MeterTransportKind
     fun send(bytes: ByteArray): Boolean
-    suspend fun receive(): ByteArray?
+    suspend fun receive(timeoutMs: Int): ByteArray?
 }
 
 /** One stateful decoder per connection. It consumes stream bytes, not USB reports. */
@@ -60,8 +60,8 @@ object MeterProtocols {
 internal class CallbackMeterTransport(
     override val kind: MeterTransportKind,
     private val writer: (ByteArray) -> Boolean,
-    private val reader: suspend () -> ByteArray?
+    private val reader: suspend (Int) -> ByteArray?
 ) : MeterByteTransport {
     override fun send(bytes: ByteArray) = writer(bytes)
-    override suspend fun receive() = reader()
+    override suspend fun receive(timeoutMs: Int) = reader(timeoutMs)
 }

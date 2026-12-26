@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
             var showSettings by rememberSaveable { mutableStateOf(false) }
             var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
             val updateState by updateViewModel.state.collectAsState()
+            LaunchedEffect(preferences.pollRate) { viewModel.setPollRate(preferences.pollRate) }
             LaunchedEffect(showTutorial, preferences.betaUpdates) {
                 if (!showTutorial) updateViewModel.check(betaChannel = preferences.betaUpdates)
             }

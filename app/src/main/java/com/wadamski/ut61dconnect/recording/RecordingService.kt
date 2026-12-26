@@ -86,7 +86,7 @@ class RecordingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val config = runCatching { RecorderConfig(intent.getIntExtra(DURATION,0),intent.getIntExtra(INTERVAL,0)) }.getOrNull()
+        val config = runCatching { RecorderConfig(intent.getIntExtra(DURATION,0),intent.getIntExtra(INTERVAL,-1)) }.getOrNull()
         if (config == null) {
             app.session.backgroundStartFailed("Nieprawidłowa konfiguracja rejestratora.")
             stopSelf()

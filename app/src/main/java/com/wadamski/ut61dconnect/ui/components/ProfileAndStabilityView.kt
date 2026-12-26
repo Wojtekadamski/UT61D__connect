@@ -53,7 +53,7 @@ fun ProfileManagerDialog(
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Zapisz bieżącą konfigurację", fontWeight = FontWeight.Bold)
-                                Text("Rejestrator: " + recorder.config.durationSeconds + " s, co " + recorder.config.intervalSeconds + " s")
+                                Text("Rejestrator: " + recorder.config.durationSeconds + " s, " + recorder.config.intervalLabel)
                                 if (stability != null) Text("Test stabilności: " + stability.seconds + " s • " + stability.tolerance + " " + stability.key.label)
                                 OutlinedTextField(name, { name = it }, singleLine = true,
                                     label = { Text("Nazwa profilu") }, modifier = Modifier.fillMaxWidth())
@@ -78,7 +78,7 @@ fun ProfileManagerDialog(
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(profile.name, fontWeight = FontWeight.Bold)
-                                Text("Rejestrator " + profile.recorder.durationSeconds + " s • " + profile.recorder.intervalSeconds + " s")
+                                Text("Rejestrator " + profile.recorder.durationSeconds + " s • " + profile.recorder.intervalLabel)
                                 profile.alarm?.let {
                                     Text("Alarm " + (it.lower?.toString() ?: "–") + " / " + (it.upper?.toString() ?: "–") + " " + it.key.label,
                                         style = MaterialTheme.typography.bodySmall)

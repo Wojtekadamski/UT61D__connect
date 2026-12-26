@@ -46,6 +46,10 @@ fun UsbReceptionDialog(stats: UsbReception, connected: Boolean, last: UsbReconne
                 Text("Zapytania wysłane / nieudane: ${stats.requestsOk} / ${stats.requestsFailed}")
                 Text("Odebrane bajty UART: ${stats.payloadBytes}")
                 Text("Próbki przekazane aplikacji: ${stats.delivered}")
+                Text("Żądany interwał: ${stats.requestedIntervalMs} ms")
+                if (connected && !stats.paused) Text("Odebrane ramki/s (ostatnie 5 s): " +
+                    (stats.observedFramesPerSecond?.let { String.format(Locale.getDefault(),"%.1f",it) } ?: "– (poczekaj 5 s)"))
+                Text("Tempo ramek nie potwierdza, że każda ramka zawiera nowy fizyczny pomiar.",style = MaterialTheme.typography.bodySmall)
                 if (connected && !stats.paused) Text("Wiek ostatniej próbki: " + (stats.lastAgeMs?.let(::seconds) ?: "–"))
                 Text("Obserwowane przerwy ≥5 s: ${stats.gapCount}")
                 Text("Najdłuższa taka przerwa: ${seconds(stats.longestGapMs)}")

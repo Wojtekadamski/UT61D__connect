@@ -157,7 +157,7 @@ fun AlarmSetupDialog(
                         supportingText = { Text("10–14400 s") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(triggerInterval, { triggerInterval = it }, label = { Text("Interwał próbek (s)") },
-                        supportingText = { Text("1–60 s") }, singleLine = true,
+                        supportingText = { Text("0 = każda ramka, 1–60 s") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     if (rec == null) Text("Sprawdź czas i interwał rejestracji.", color = MaterialTheme.colorScheme.error)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -205,8 +205,9 @@ fun RecorderSetupDialog(
 ) {
     var background by rememberSaveable { mutableStateOf(true) }
     var duration by rememberSaveable { mutableStateOf(status.config.durationSeconds.toString()) }
-    var interval by rememberSaveable { mutableStateOf(status.config.intervalSeconds.toString()) }
-    val config = runCatching { RecorderConfig(duration.toInt(), interval.toInt()) }.getOrNull()
+    var interval by rememberSaveable { mutableStateOf(if (status.config.everyFrame) "1" else status.config.intervalSeconds.toString()) }
+    var everyFrame by rememberSaveable { mutableStateOf(status.config.everyFrame) }
+    val config = runCatching { RecorderConfig(duration.toInt(), if (everyFrame) 0 else interval.toInt()) }.getOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Automatyczny rejestrator") },
@@ -234,7 +235,12 @@ fun RecorderSetupDialog(
                     OutlinedTextField(duration, { duration = it }, label = { Text("Czas rejestracji (s)") },
                         supportingText = { Text("10–14400 s (maks. 4 godziny)") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(interval, { interval = it }, label = { Text("Interwał zapisu (s)") },
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(everyFrame,{ everyFrame = it })
+                        Text("Zapisuj każdą odebraną ramkę (BETA)")
+                    }
+                    if (everyFrame) Text("Limit 20 000 ramek może zakończyć szybką sesję przed ustawionym czasem.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(interval, { interval = it }, enabled = !everyFrame, label = { Text("Interwał zapisu (s)") },
                         supportingText = { Text("1–60 s; nie szybciej niż odczyty miernika") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {

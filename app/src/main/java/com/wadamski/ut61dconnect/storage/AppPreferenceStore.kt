@@ -12,7 +12,8 @@ class AppPreferenceStore(context: Context) {
         preferences.getString("font_size", null),
         preferences.getBoolean("tutorial_on_startup", true),
         preferences.getBoolean("advanced_mode", false),
-        preferences.getBoolean("beta_updates", false)
+        preferences.getBoolean("beta_updates", false),
+        preferences.getString("poll_rate", null)
     )
 
     fun save(value: AppPreferences) {
@@ -22,6 +23,7 @@ class AppPreferenceStore(context: Context) {
             .putBoolean("tutorial_on_startup", value.showTutorialOnStartup)
             .putBoolean("advanced_mode", value.advancedMode)
             .putBoolean("beta_updates", value.betaUpdates)
+            .putString("poll_rate", value.pollRate.name)
             .apply()
     }
 }

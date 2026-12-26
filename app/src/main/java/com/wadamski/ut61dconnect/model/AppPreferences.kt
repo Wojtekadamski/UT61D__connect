@@ -24,17 +24,19 @@ data class AppPreferences(
     val fontSize: AppFontSize = AppFontSize.NORMAL,
     val showTutorialOnStartup: Boolean = true,
     val advancedMode: Boolean = false,
-    val betaUpdates: Boolean = false
+    val betaUpdates: Boolean = false,
+    val pollRate: PollRate = PollRate.NORMAL
 ) {
     companion object {
         // Unknown/older stored values fall back safely to defaults.
-        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean, advancedMode: Boolean = false, betaUpdates: Boolean = false) =
+        fun fromStored(themeName: String?, fontName: String?, showTutorial: Boolean, advancedMode: Boolean = false, betaUpdates: Boolean = false, pollRateName: String? = null) =
             AppPreferences(
                 theme = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM,
                 fontSize = AppFontSize.entries.firstOrNull { it.name == fontName } ?: AppFontSize.NORMAL,
                 showTutorialOnStartup = showTutorial,
                 advancedMode = advancedMode,
-                betaUpdates = betaUpdates
+                betaUpdates = betaUpdates,
+                pollRate = PollRate.fromStored(pollRateName)
             )
     }
 }

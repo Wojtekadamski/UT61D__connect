@@ -16,6 +16,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.UsbReception
+import com.wadamski.ut61dconnect.model.PollRate
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
 import com.wadamski.ut61dconnect.protocol.MeterProtocols
 import com.wadamski.ut61dconnect.model.AlarmRule
@@ -261,6 +262,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(selectedDeviceName = deviceName, baudRate = if (hid) 9600 else state.baudRate)
         }
     }
+
+    fun setPollRate(rate: PollRate) { usbSerialManager.setPollRate(rate) }
 
     fun setBaudRate(baudRate: Int) {
         _uiState.update { it.copy(baudRate = baudRate) }

@@ -116,9 +116,11 @@ data class AlarmEvent(
 )
 
 data class RecorderConfig(val durationSeconds: Int, val intervalSeconds: Int) {
+    val everyFrame: Boolean get() = intervalSeconds == 0
+    val intervalLabel: String get() = if (everyFrame) "każda ramka" else "co $intervalSeconds s"
     init {
         require(durationSeconds in 10..14_400) { "Czas od 10 s do 4 h." }
-        require(intervalSeconds in 1..60 && intervalSeconds <= durationSeconds) { "Nieprawidłowy interwał." }
+        require(intervalSeconds in 0..60 && intervalSeconds <= durationSeconds) { "Nieprawidłowy interwał." }
     }
 }
 
@@ -137,6 +139,7 @@ class TimedRecording(
     fun expired(nowMs: Long): Boolean = nowMs >= startedAtMs + config.durationSeconds * 1000L
     fun accept(reading: Ut61dReading, nowMs: Long): Boolean {
         if (expired(nowMs) || full || nowMs < startedAtMs) return false
+        if (config.everyFrame) { samples.add(reading); return true }
         val due = nextDueMs ?: nowMs
         if (nowMs < due) return false
         samples.add(reading)

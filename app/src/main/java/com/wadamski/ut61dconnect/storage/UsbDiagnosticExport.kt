@@ -30,6 +30,8 @@ object UsbDiagnosticExport {
                 put("payloadBytes",reception.payloadBytes); put("delivered",reception.delivered)
                 put("lastAgeMs",reception.lastAgeMs ?: JSONObject.NULL); put("gapCount",reception.gapCount)
                 put("longestGapMs",reception.longestGapMs); put("paused",reception.paused)
+                put("requestedIntervalMs",reception.requestedIntervalMs)
+                put("observedFramesPerSecond",reception.observedFramesPerSecond ?: JSONObject.NULL)
                 put("lastError",reception.lastError?.let(::sanitize) ?: JSONObject.NULL)
                 put("parser",JSONObject().apply {
                     put("validMeasurement",reception.parser.validMeasurement); put("rejectedMeasurement",reception.parser.rejectedMeasurement)

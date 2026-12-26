@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wadamski.ut61dconnect.model.AppPreferences
+import com.wadamski.ut61dconnect.model.PollRate
 import com.wadamski.ut61dconnect.model.AppFontSize
 import com.wadamski.ut61dconnect.model.AppThemeMode
 
@@ -120,6 +121,16 @@ fun AppSettingsDialog(
                         Switch(checked = preferences.advancedMode, onCheckedChange = { onChange(preferences.copy(advancedMode = it)) })
                     }
                     HorizontalDivider()
+                    if (preferences.advancedMode) {
+                        Text("Częstotliwość odpytywania • BETA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.selectableGroup()) {
+                            PollRate.entries.forEach { rate ->
+                                SettingChoice(rate.label, preferences.pollRate == rate) { onChange(preferences.copy(pollRate = rate)) }
+                            }
+                        }
+                        Text("1 Hz jest trybem sprawdzonym. 2/3 Hz to próba szybszego odczytu, nie gwarancja nowych pomiarów. Rzeczywiste tempo znajdziesz w Jakości USB.", style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
+                    }
                     Text("Motyw", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Column(Modifier.selectableGroup()) {
                         AppThemeMode.entries.forEach { mode ->

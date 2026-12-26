@@ -10,6 +10,8 @@ import com.hoho.android.usbserial.driver.UsbSerialProber
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.UsbReception
+import com.wadamski.ut61dconnect.model.PollRate
+import com.wadamski.ut61dconnect.model.PollClock
 import com.wadamski.ut61dconnect.model.ReceptionTracker
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
 import com.wadamski.ut61dconnect.model.UsbDiagnosticDescriptor
@@ -54,6 +56,9 @@ class UsbSerialManager(context: Context) {
     private var sessionJob: Job? = null
     private var generation = 0L
     @Volatile private var measurementsPaused = false
+    @Volatile private var pollRate = PollRate.NORMAL
+
+    fun setPollRate(rate: PollRate) { pollRate = rate }
 
     fun setMeasurementsPaused(paused: Boolean) {
         measurementsPaused = paused
@@ -161,8 +166,8 @@ class UsbSerialManager(context: Context) {
                 log("Połączono USB HID CH9329 (1A86:E429), 9600 8N1. Oczekiwanie na miernik.")
                 pollMeasurements(device, token, protocol, CallbackMeterTransport(MeterTransportKind.CH9329_HID,
                     writer = { hid.write(it) },
-                    reader = {
-                        hid.read()?.let { report ->
+                    reader = { timeout ->
+                        hid.read(timeout.toLong())?.let { report ->
                             _rawHexFlow.emit("HID RX [${report.size} B]: ${report.hex()}")
                             Ch9329Report.decode(report) ?: run {
                                 log("Nieprawidłowa długość raportu CH9329.")
@@ -193,8 +198,8 @@ class UsbSerialManager(context: Context) {
             val buffer = ByteArray(1024)
             pollMeasurements(device, token, protocol, CallbackMeterTransport(MeterTransportKind.USB_UART,
                 writer = { port.write(it, 500); true },
-                reader = {
-                    val count = port.read(buffer, 200)
+                reader = { timeout ->
+                    val count = port.read(buffer, timeout)
                     if (count > 0) buffer.copyOf(count) else null
                 }))
         } finally {
@@ -214,7 +219,8 @@ class UsbSerialManager(context: Context) {
         val tracker = ReceptionTracker(SystemClock.elapsedRealtime())
         var lastPublish = 0L
         val command = protocol.pollRequest()
-        var nextPoll = 0L
+        val pollClock = PollClock()
+        fun interval() = if (protocol.id == MeterProtocols.DEFAULT_ID) pollRate.intervalMs else protocol.pollIntervalMs
         var lastValid = SystemClock.elapsedRealtime()
         var lastWarning = lastValid
         var wasPaused = false
@@ -224,25 +230,29 @@ class UsbSerialManager(context: Context) {
             val pausedNow = measurementsPaused
             if (pausedNow != wasPaused) {
                 parser.reset()
-                tracker.setPaused(pausedNow)
+                tracker.setPaused(pausedNow,now)
                 lastValid = now
                 lastWarning = now
-                nextPoll = now
+                pollClock.reset()
                 wasPaused = pausedNow
             }
-            if (!pausedNow && command != null && now >= nextPoll) {
+            val intervalMs = interval()
+            if (!pausedNow && command != null && pollClock.due(now,intervalMs)) {
+                pollClock.attempted(now)
                 val sent = try { transport.send(command) } catch (e: Exception) {
                     tracker.poll(false); publishReception(token,tracker.snapshot(now,parser.metrics)); throw e
                 }
                 tracker.poll(sent)
+                if (!sent) pollClock.failed(SystemClock.elapsedRealtime())
                 if (sent) {
                     _rawHexFlow.emit("UART TX: ${command.hex()}")
                 } else {
                     _rawHexFlow.emit("UART TX nieudany: ${command.hex()}")
                 }
-                nextPoll = now + protocol.pollIntervalMs
             }
-            val payload = transport.receive()
+            val waitMs = if (pausedNow || command == null) 200 else
+                pollClock.remaining(SystemClock.elapsedRealtime(),interval()).coerceIn(1L,200L).toInt()
+            val payload = transport.receive(waitMs)
             if (!isCurrent(token)) break
             if (payload != null && payload.isNotEmpty()) {
                 tracker.payload(payload.size)
@@ -257,10 +267,14 @@ class UsbSerialManager(context: Context) {
             }
             // Some Android drivers complete a failed/no-data USB request
             // immediately. Avoid spinning at full CPU in that case.
-            if (payload == null || payload.isEmpty()) delay(20)
+            if (payload == null || payload.isEmpty()) {
+                val wait = if (pausedNow || command == null) 20L else
+                    pollClock.remaining(SystemClock.elapsedRealtime(),interval()).coerceAtMost(20L)
+                if (wait > 0) delay(wait)
+            }
             val after = SystemClock.elapsedRealtime()
             if (after-lastPublish >= 500L || (payload != null && payload.isNotEmpty())) {
-                publishReception(token,tracker.snapshot(after,parser.metrics)); lastPublish = after
+                publishReception(token,tracker.snapshot(after,parser.metrics).copy(requestedIntervalMs = interval())); lastPublish = after
             }
             if (!measurementsPaused && after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
                 log("USB otwarte, brak poprawnych ramek pomiarowych. Sprawdź symbol USB i kabel optyczny miernika.")
