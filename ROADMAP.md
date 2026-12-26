@@ -122,7 +122,8 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [x] Dwie główne zakładki, historia i USB RAW pod Więcej.
 - [x] Jeden pełnoekranowy ekran narzędzi z krótkimi opisami; aktywne funkcje dostępne bez menu.
 - [x] Przewijany widok na małym ekranie i uproszczone etykiety.
-- [ ] CI i publikacja 2.3.0-beta.2; próba fizyczna przed przeniesieniem do stabilnego kanału.
+- [x] CI i podpisana [publikacja 2.3.0-beta.2](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.2).
+- [ ] Próba interfejsu na telefonie/tablecie przed przeniesieniem do stabilnego kanału.
 
 ## Zasady
 
