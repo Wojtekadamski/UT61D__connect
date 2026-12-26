@@ -94,10 +94,20 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 
 - [x] Wspólny interfejs sterownika protokołu i transportów, jawny rejestr profili niezależny od kabla (jedyny profil UT61D+)
 - [x] Instrukcja implementacji i wymagania dokumentacji producenta: [PROTOCOLS.md](PROTOCOLS.md)
-- [ ] Weryfikacja CI i wydanie 2.2
+- [x] Weryfikacja CI i podpisane wydanie 2.2
 - [ ] Automatyczne rozpoznawanie modelu niezależnie od kabla (oczekuje na udokumentowany identyfikator modelu)
 - [x] Narzędzia diagnostyczne do eksportu deskryptorów USB i opcjonalnych próbek ramek (2.1.1; bez odczytu numeru seryjnego z deskryptorów)
 - [ ] Obsługa konkretnych nowych modeli po otrzymaniu specyfikacji i możliwości fizycznego testu (oczekuje na odpowiedź UNI-T)
+
+## Priorytetowa próba fizyczna po wydaniu 2.2
+
+Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.2). Wszystkie implementowane niezależnie od sprzętu etapy zostały ukończone. CI i testy jednostkowe nie zastępują próby z miernikiem i tabletem/telefonem.
+
+- [ ] Zaktualizuj aplikację z zachowaniem archiwum; sprawdź prosty i zaawansowany tryb, również na małym ekranie.
+- [ ] Sprawdź odczyty i zmiany zakresów na bezpiecznych źródłach niskiego napięcia, np. baterii; porównaj wskazania z fizycznym wyświetlaczem, sprawdź OL i ciągłość przy odłączonym zasilaniu badanego obwodu.
+- [ ] Rejestruj przez kilka minut przy wygaszonym ekranie; sprawdź zakończenie z powiadomienia, odłączenie kabla, ponowienie połączenia i odzyskanie przerwanego zapisu.
+- [ ] Zweryfikuj PASS/FAIL, Auto Hold/Snapshot, odniesienie, alarm i profil oraz wykres, eksport CSV/JSON/PDF, zdjęcie i pakiet diagnostyczny.
+- [ ] Dalsze modele: otrzymać specyfikację UNI-T i sprawdzić sprzęt; patrz [PROTOCOLS.md](PROTOCOLS.md). Nie deklarujemy automatycznej identyfikacji modelu ani obsługi innych modeli.
 
 ## Zasady
 
