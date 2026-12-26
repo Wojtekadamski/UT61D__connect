@@ -79,6 +79,7 @@ import com.wadamski.ut61dconnect.ui.components.MeasurementChartView
 import com.wadamski.ut61dconnect.ui.components.CaptureToolbar
 import com.wadamski.ut61dconnect.ui.components.MeasurementToolsBar
 import com.wadamski.ut61dconnect.ui.components.AlarmSetupDialog
+import com.wadamski.ut61dconnect.ui.components.AlarmJournalDialog
 import com.wadamski.ut61dconnect.ui.components.RecorderSetupDialog
 import com.wadamski.ut61dconnect.ui.components.formatRemaining
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
@@ -103,6 +104,7 @@ fun Ut61dScreen(
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
+    var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
     var showRecorder by rememberSaveable { mutableStateOf(false) }
     val screenView = LocalView.current
     DisposableEffect(screenView, uiState.recorder.active) {
@@ -115,6 +117,7 @@ fun Ut61dScreen(
             AlarmStatus.BELOW -> "Alarm ↓"
             AlarmStatus.ABOVE -> "Alarm ↑"
             AlarmStatus.NORMAL -> "Alarm OK"
+            AlarmStatus.PENDING_BELOW, AlarmStatus.PENDING_ABOVE -> "Alarm… potwierdzanie"
             else -> "Alarm wstrz."
         } else null,
         if (uiState.recorder.active) "REC " + formatRemaining(uiState.recorder.remainingSeconds) else null
@@ -123,6 +126,9 @@ fun Ut61dScreen(
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngSegment by rememberSaveable { mutableIntStateOf(0) }
 
+    val journalLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) viewModel.exportAlarmEvents(uri)
+    }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val id = pendingCsvId
         pendingCsvId = null
@@ -392,8 +398,15 @@ fun Ut61dScreen(
             onArm = viewModel::armAlarm,
             onDisable = viewModel::disableAlarm,
             onTest = viewModel::testAlarm,
+            onOpenJournal = { showAlarm = false; showAlarmJournal = true },
             onDismiss = { showAlarm = false }
         )
+    }
+    if (showAlarmJournal) {
+        AlarmJournalDialog(uiState.alarmEvents,
+            onExport = { journalLauncher.launch("UT61D_alarmy.csv") },
+            onClear = viewModel::clearAlarmEvents,
+            onDismiss = { showAlarmJournal = false })
     }
     if (showRecorder) {
         RecorderSetupDialog(uiState.recorder, uiState.isConnected, uiState.measurementPaused,

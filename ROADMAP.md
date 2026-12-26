@@ -20,19 +20,22 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Udana kompilacja, testy i wydanie 1.6
 - [ ] Sprawdzenie przełączania zakresów na fizycznym mierniku (oczekuje na próbę użytkownika)
 
-## 1.7 — Zaawansowany wykres (w trakcie weryfikacji)
+## 1.7 — Zaawansowany wykres (wydane)
 
 - [x] Okna czasu i dostęp do dłuższej historii bieżącej sesji
 - [x] Powiększenie, przesuwanie, dopasowanie całego zakresu
 - [x] Dwa kursory pomiarowe: czas, wartości, Δt, ΔX
 - [x] Średnia krocząca, odchylenie standardowe i statystyki zaznaczenia
 - [x] Czytelne etykiety, przerwy OL/brak próbek, obsługa okna również w archiwalnym wykresie
-- [ ] Udana kompilacja i wydanie; próba interakcji na telefonie/tablecie (PNG nadal eksportuje cały segment archiwalny)
+- [x] Udana kompilacja i wydanie 1.7
+- [ ] Próba interakcji na telefonie/tablecie (PNG nadal eksportuje cały segment archiwalny)
 
-## 1.8 — Automatyzacja i profile
+## 1.8 — Automatyzacja i profile (pierwszy podetap w weryfikacji)
 
-- [ ] Histereza alarmów, minimalny czas przekroczenia progu, dziennik zdarzeń
-- [ ] Rejestracja wyzwalana zdarzeniem, przedział obserwacji i stop po czasie/warunku
+- [x] Histereza alarmów, minimalny czas przekroczenia progu, trwały dziennik zdarzeń i eksport CSV
+- [x] Rejestracja wyzwalana potwierdzonym alarmem i stop po zaplanowanym czasie
+- [ ] Udana kompilacja i wydanie 1.8; próba na urządzeniu
+- [ ] Rozbudowa warunków automatycznego zatrzymania
 - [ ] Profile powtarzalnych pomiarów z przypisanymi jednostkami i progami
 - [ ] Tryb dużego wyświetlacza i test stabilności odczytu
 
@@ -56,6 +59,12 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [ ] Porównanie zgodnych przebiegów, trend i statystyki zakresu
 - [ ] Ulepszony ekran diagnostyki z jakością odbioru i eksportem logów
 - [ ] Testy regresji, czytelność małych ekranów i aktualizacja dokumentacji
+
+## 2.2 — Wiele modeli mierników (po uzyskaniu dokumentacji)
+
+- [ ] Wspólny interfejs sterownika protokołu, transporty i wykrywanie modelu niezależnie od kabla
+- [ ] Narzędzia diagnostyczne do eksportu deskryptorów USB i próbek ramek
+- [ ] Obsługa konkretnych nowych modeli po otrzymaniu specyfikacji i możliwości fizycznego testu (oczekuje na odpowiedź UNI-T)
 
 ## Zasady
 

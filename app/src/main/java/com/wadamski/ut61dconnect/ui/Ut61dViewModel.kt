@@ -14,6 +14,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.AlarmRule
+import com.wadamski.ut61dconnect.model.AlarmTracker
+import com.wadamski.ut61dconnect.model.AlarmEvent
 import com.wadamski.ut61dconnect.model.AlarmStatus
 import com.wadamski.ut61dconnect.model.MeasurementKey
 import com.wadamski.ut61dconnect.model.shouldSignal
@@ -29,6 +31,8 @@ import com.wadamski.ut61dconnect.model.RecordKind
 import com.wadamski.ut61dconnect.model.SavedMeasurement
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.storage.MeasurementCsv
+import com.wadamski.ut61dconnect.storage.AlarmJournal
+import com.wadamski.ut61dconnect.storage.AlarmEventCsv
 import com.wadamski.ut61dconnect.storage.MeasurementStore
 import com.wadamski.ut61dconnect.storage.MeasurementPng
 import com.wadamski.ut61dconnect.model.MeasurementChart
@@ -69,6 +73,7 @@ data class Ut61dUiState(
     val notice: String? = null,
     val alarmRule: AlarmRule? = null,
     val alarmStatus: AlarmStatus = AlarmStatus.OFF,
+    val alarmEvents: List<AlarmEvent> = emptyList(),
     val recorder: RecorderStatus = RecorderStatus()
 )
 
@@ -82,9 +87,11 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private var recording: TimedRecording? = null
     private var pendingRecording: List<Ut61dReading>? = null
     private var tone: ToneGenerator? = null
+    private var alarmTracker: AlarmTracker? = null
+    private val alarmJournal = AlarmJournal(application.applicationContext)
     private var extrema: SeriesExtrema? = null
 
-    private val _uiState = MutableStateFlow(Ut61dUiState())
+    private val _uiState = MutableStateFlow(Ut61dUiState(alarmEvents = alarmJournal.load()))
     val uiState: StateFlow<Ut61dUiState> = _uiState.asStateFlow()
 
     init {
@@ -93,6 +100,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             while (isActive) {
                 delay(500)
+                val state = _uiState.value
+                if (!state.measurementPaused && state.latestReading?.let { System.currentTimeMillis() - it.timestamp > 5000 } == true) alarmTracker?.reset()
                 _uiState.update { state ->
                     if (!state.measurementPaused && state.latestReading != null &&
                         System.currentTimeMillis() - state.latestReading.timestamp > 5000
@@ -109,6 +118,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     latestReading = if (connected) it.latestReading else null,
                     measurementPaused = if (connected) it.measurementPaused else false,
                     alarmStatus = if (!connected && it.alarmRule != null) AlarmStatus.WAITING else it.alarmStatus) }
+                if (!connected) alarmTracker?.reset()
                 if (!connected && recording != null) finishRecording("Rozłączono USB")
             }
         }
@@ -177,6 +187,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val baudRate = _uiState.value.baudRate
 
         clearStats(resetCapture = false)
+        alarmTracker?.reset()
         _uiState.update { it.copy(latestReading = null, measurementPaused = false,
             alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) }
         usbSerialManager.connect(device, baudRate)
@@ -244,6 +255,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (!state.isConnected) return
         val paused = !state.measurementPaused
+        alarmTracker?.reset()
         _uiState.update { it.copy(measurementPaused = paused, latestReading = if (paused) it.latestReading else null,
             alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF) }
         usbSerialManager.setMeasurementsPaused(paused)
@@ -261,20 +273,62 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(notice = "Do uzbrojenia alarmu potrzebny jest aktualny odczyt w wybranym trybie.") }
             return
         }
+        alarmTracker = AlarmTracker(rule)
         _uiState.update { it.copy(alarmRule = rule, alarmStatus = AlarmStatus.WAITING) }
         evaluateAlarm(reading)
     }
 
     fun disableAlarm() {
+        alarmTracker = null
         _uiState.update { it.copy(alarmRule = null, alarmStatus = AlarmStatus.OFF) }
     }
 
     private fun evaluateAlarm(reading: Ut61dReading) {
         val state = _uiState.value
         val rule = state.alarmRule ?: return
-        val next = rule.evaluate(reading)
-        if (shouldSignal(state.alarmStatus, next)) signalAlarm(rule)
+        val tracker = alarmTracker ?: AlarmTracker(rule).also { alarmTracker = it }
+        val next = tracker.observe(reading, SystemClock.elapsedRealtime())
+        val newlyOutside = shouldSignal(state.alarmStatus, next)
+        var triggered = false
+        if (newlyOutside) {
+            signalAlarm(rule)
+            if (rule.triggerRecording != null && recording == null && pendingRecording == null) {
+                startRecording(rule.triggerRecording)
+                triggered = recording != null
+            }
+        }
+        if (newlyOutside || (state.alarmStatus.outside && next == AlarmStatus.NORMAL)) {
+            reading.valueIn(rule.key.unit)?.let { value ->
+                val event = AlarmEvent(reading.timestamp, next, value, rule.key.label, triggered)
+                val events = (listOf(event) + _uiState.value.alarmEvents).take(AlarmJournal.MAX_EVENTS)
+                _uiState.update { it.copy(alarmEvents = events) }
+                runCatching { alarmJournal.save(events) }
+            }
+        }
         _uiState.update { it.copy(alarmStatus = next) }
+    }
+
+    fun clearAlarmEvents() {
+        alarmJournal.save(emptyList())
+        _uiState.update { it.copy(alarmEvents = emptyList()) }
+    }
+
+    fun exportAlarmEvents(uri: Uri) {
+        val events = _uiState.value.alarmEvents.toList()
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val output = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Nie można otworzyć pliku.")
+                    output.bufferedWriter(Charsets.UTF_8).use { writer -> AlarmEventCsv.write(events, writer) }
+                }
+                _uiState.update { it.copy(notice = "Wyeksportowano dziennik alarmów.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd eksportu dziennika: " + e.message) }
+            }
+        }
     }
 
     private fun signalAlarm(rule: AlarmRule) = playAlarmFeedback(rule.sound, rule.vibration)

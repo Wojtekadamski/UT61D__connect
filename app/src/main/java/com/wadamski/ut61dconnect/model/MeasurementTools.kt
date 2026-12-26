@@ -16,12 +16,18 @@ data class AlarmRule(
     val lower: Double?,
     val upper: Double?,
     val sound: Boolean,
-    val vibration: Boolean
+    val vibration: Boolean,
+    val hysteresis: Double = 0.0,
+    val dwellSeconds: Int = 0,
+    val triggerRecording: RecorderConfig? = null
 ) {
     init {
         require(lower != null || upper != null) { "Podaj co najmniej jeden próg." }
         require(lower?.isFinite() != false && upper?.isFinite() != false)
         require(lower == null || upper == null || lower < upper) { "Dolny próg musi być mniejszy od górnego." }
+        require(hysteresis.isFinite() && hysteresis >= 0.0) { "Histereza musi być nieujemna." }
+        require(lower == null || upper == null || hysteresis <= (upper - lower) / 2.0) { "Histereza nie może przekraczać połowy zakresu." }
+        require(dwellSeconds in 0..300) { "Opóźnienie od 0 do 300 s." }
     }
 
     fun evaluate(reading: Ut61dReading?): AlarmStatus {
@@ -38,11 +44,74 @@ data class AlarmRule(
 
 enum class AlarmStatus(val label: String, val outside: Boolean = false) {
     OFF("Wyłączony"), WAITING("Brak aktualnego pomiaru"), MODE_MISMATCH("Inny rodzaj pomiaru"),
+    PENDING_BELOW("Potwierdzanie dolnego progu"), PENDING_ABOVE("Potwierdzanie górnego progu"),
     NORMAL("W zakresie"), BELOW("Poniżej progu", true), ABOVE("Powyżej progu", true)
 }
 
 /** Notification fires on entering a different out-of-band state, not every frame. */
 fun shouldSignal(previous: AlarmStatus, next: AlarmStatus): Boolean = next.outside && previous != next
+
+/** Requires actual consecutive valid frames and a monotonic dwell period. Missing
+ * data and mode changes cannot satisfy the dwell timer or indicate safe readings.
+ */
+class AlarmTracker(private val rule: AlarmRule, private val maxGapMs: Long = 5000) {
+    private var confirmed = AlarmStatus.WAITING
+    private var pending: AlarmStatus? = null
+    private var pendingSince = 0L
+    private var lastObservedMs: Long? = null
+
+    fun reset() {
+        confirmed = AlarmStatus.WAITING
+        pending = null
+        lastObservedMs = null
+    }
+
+    fun observe(reading: Ut61dReading?, nowMs: Long): AlarmStatus {
+        val raw = rule.evaluate(reading)
+        if (raw == AlarmStatus.WAITING || raw == AlarmStatus.MODE_MISMATCH) {
+            reset()
+            return raw
+        }
+        if (lastObservedMs?.let { nowMs - it > maxGapMs || nowMs < it } == true) reset()
+        lastObservedMs = nowMs
+        val value = reading?.valueIn(rule.key.unit) ?: return AlarmStatus.WAITING
+
+        // Once confirmed, keep the same alarm until the value crosses its
+        // hysteresis release boundary. Opposite excursions must be confirmed anew.
+        if (confirmed == AlarmStatus.ABOVE && raw != AlarmStatus.BELOW &&
+            rule.upper?.let { MeasurementUnits.strictlyAbove(value, it - rule.hysteresis) } == true
+        ) return confirmed
+        if (confirmed == AlarmStatus.BELOW && raw != AlarmStatus.ABOVE &&
+            rule.lower?.let { MeasurementUnits.strictlyBelow(value, it + rule.hysteresis) } == true
+        ) return confirmed
+
+        if (!raw.outside) {
+            pending = null
+            confirmed = AlarmStatus.NORMAL
+            return confirmed
+        }
+        if (confirmed == raw) return confirmed
+        if (pending != raw) {
+            pending = raw
+            pendingSince = nowMs
+        }
+        if (nowMs - pendingSince >= 1000L * rule.dwellSeconds) {
+            confirmed = raw
+            pending = null
+            return confirmed
+        }
+        confirmed = AlarmStatus.WAITING
+        return if (raw == AlarmStatus.BELOW) AlarmStatus.PENDING_BELOW else AlarmStatus.PENDING_ABOVE
+    }
+}
+
+data class AlarmEvent(
+    val timestamp: Long,
+    val status: AlarmStatus,
+    val value: Double,
+    val unit: String,
+    val startedRecording: Boolean = false
+)
 
 data class RecorderConfig(val durationSeconds: Int, val intervalSeconds: Int) {
     init {

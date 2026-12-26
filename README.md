@@ -15,7 +15,7 @@ Plan kolejnych wydań i lista TODO: **[Roadmapa](ROADMAP.md)**.
 | Pomiar na żywo | Odczyt wartości, jednostki, AC/DC oraz flag AUTO, HOLD, MIN/MAX, REL i baterii. |
 | Tryby miernika | Napięcie AC/DC, prąd, rezystancja, częstotliwość, wypełnienie, pojemność, temperatura, dioda, ciągłość i NCV. Dostępne tryby zależą od miernika. |
 | Wykres | Do 3600 odczytów, okna czasowe, zoom, przesuwanie, kursory A/B, średnia krocząca i statystyki. |
-| Alarmy progowe | Opcjonalny dolny/górny próg, informacja wizualna, dźwięk i wibracja przy przekroczeniu. |
+| Alarmy progowe | Progi, histereza, opóźnienie, sygnalizacja, dziennik zdarzeń i wyzwalanie rejestracji. |
 | Rejestrator automatyczny | Rejestracja na czas 10 s–4 h, interwał 1–60 s, automatyczny zapis do archiwum. |
 | Statystyki | MIN i MAX bieżącej jednorodnej serii, średnia ostatnich 100 ramek i licznik odebranych pomiarów. |
 | Inteligentne jednostki | Kompatybilne zakresy (np. Ω/kΩ/MΩ, V/mV, Hz/kHz) są przeliczane dla wykresu, statystyk i alarmów bez utraty historii. |
@@ -134,6 +134,8 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 ### Alarmy i automatyczny rejestrator
 
 - **Alarm progowy**: po połączeniu miernika wybierz dolny lub górny próg (albo oba), w bieżącej jednostce i trybie AC/DC. Możesz włączyć dźwięk i wibrację. Przycisk **Test dźwięku i wibracji** pozwala je sprawdzić bez przekraczania progu; dźwięk korzysta z osobnej systemowej głośności alarmów (nie powiadomień). Przekroczenie jest oznaczane kolorem i sygnalizowane raz przy wejściu w daną strefę; powrót do zakresu umożliwia kolejny alarm. Kompatybilne jednostki są przeliczane na jednostkę konfiguracji progu. Zmiana rzeczywistej funkcji, brak świeżego odczytu i HOLD wstrzymują ocenę. Jest to alarm pomocniczy, nie zabezpieczenie elektryczne.
+- **Histereza** określa, o ile odczyt musi cofnąć się od progu, zanim alarm się skasuje. **Opóźnienie wyzwolenia** 0–300 s wymaga kolejnych aktualnych odczytów poza progiem; HOLD, brak odczytów lub inna funkcja resetują odliczanie. Dziennik zachowuje ostatnich 500 potwierdzonych zdarzeń, również po ponownym uruchomieniu; można go wyeksportować do CSV.
+- W ustawieniach alarmu zaznacz **Rozpocznij rejestrację po alarmie**, wybierz czas i interwał. Potwierdzone przekroczenie uruchamia rejestrator, jeśli nie ma aktywnego lub oczekującego zapisu; pierwsza próbka jest zapisana z odebranej ramki. Alarm pozostaje pomocniczy.
 - **Rejestrator**: wybierz czas sesji od 10 s do 4 h oraz odstęp między zapisywanymi próbkami 1–60 s. Program zapisuje wyłącznie odebrane ramki, nie tworzy brakujących próbek. Po upływie czasu, ręcznym zakończeniu lub rozłączeniu USB zapis trafia automatycznie do **Zapisane** jako „Rejestracja automatyczna” (CSV/PNG jak zwykła seria).
 - Rejestrator jest niezależny od bufora ręcznego. Pauza pomiarów zatrzymuje odbiór próbek, lecz zaplanowany czas sesji nadal płynie. Ekran pozostaje włączony podczas aktywnej sesji. Pozostaw aplikację otwartą: nie jest to usługa działająca w tle, a dane niedokończonej sesji są w pamięci. Przy błędzie zapisu użyj **Ponów zapis**, zanim zamkniesz aplikację.
 

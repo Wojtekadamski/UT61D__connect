@@ -1,6 +1,12 @@
 package com.wadamski.ut61dconnect.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.text.SimpleDateFormat
+import java.util.Date
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,6 +72,7 @@ fun AlarmSetupDialog(
     onArm: (AlarmRule) -> Unit,
     onDisable: () -> Unit,
     onTest: (Boolean, Boolean) -> Unit,
+    onOpenJournal: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val liveKey = reading?.takeIf { it.value?.isFinite() == true && !it.isHold }?.let { MeasurementKey.from(it) }
@@ -75,10 +82,18 @@ fun AlarmSetupDialog(
     var upper by remember { mutableStateOf(rule?.takeIf { it.key == key }?.upper?.toString().orEmpty()) }
     var sound by remember { mutableStateOf(rule?.sound ?: true) }
     var vibration by remember { mutableStateOf(rule?.vibration ?: true) }
+    var hysteresis by remember { mutableStateOf(rule?.takeIf { it.key == key }?.hysteresis?.toString() ?: "0") }
+    var dwell by remember { mutableStateOf((rule?.dwellSeconds ?: 0).toString()) }
+    var trigger by remember { mutableStateOf(rule?.triggerRecording != null) }
+    var triggerDuration by remember { mutableStateOf((rule?.triggerRecording?.durationSeconds ?: 60).toString()) }
+    var triggerInterval by remember { mutableStateOf((rule?.triggerRecording?.intervalSeconds ?: 1).toString()) }
+    val h = hysteresis.trim().replace(',', '.').toDoubleOrNull()
+    val d = dwell.trim().toIntOrNull()
+    val rec = if (trigger) runCatching { RecorderConfig(triggerDuration.trim().toInt(), triggerInterval.trim().toInt()) }.getOrNull() else null
     val min = lower.trim().replace(',', '.').toDoubleOrNull()
     val max = upper.trim().replace(',', '.').toDoubleOrNull()
-    val candidate = if (key != null && (lower.isBlank() || min != null) && (upper.isBlank() || max != null)) {
-        runCatching { AlarmRule(key, min, max, sound, vibration) }.getOrNull()
+    val candidate = if (key != null && (lower.isBlank() || min != null) && (upper.isBlank() || max != null) && h != null && d != null && (!trigger || rec != null)) {
+        runCatching { AlarmRule(key, min, max, sound, vibration, h, d, rec) }.getOrNull()
     } else null
     val canArm = candidate != null && liveKey != null && key?.compatibleWith(liveKey) == true
     AlertDialog(
@@ -103,6 +118,29 @@ fun AlarmSetupDialog(
                     isError = upper.isNotBlank() && max?.isFinite() != true)
                 if (min != null && max != null && min >= max) Text("Dolny próg musi być mniejszy od górnego.", color = MaterialTheme.colorScheme.error)
                 Text("Podaj co najmniej jeden próg w jednostce pokazanej powyżej. Zmiana zakresu jest przeliczana automatycznie; inny rodzaj pomiaru wstrzymuje alarm.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(hysteresis, { hysteresis = it },
+                    label = { Text("Histereza (jednostka progu)") },
+                    supportingText = { Text("0 = bez histerezy. Alarm znika po cofnięciu się o tę wartość; maks. połowa zakresu.") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    isError = h == null || !h.isFinite() || h < 0 || (min != null && max != null && h > (max - min) / 2))
+                OutlinedTextField(dwell, { dwell = it }, label = { Text("Opóźnienie wyzwolenia (s)") },
+                    supportingText = { Text("0–300 s; wymagane kolejne aktualne odczyty poza progiem.") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(), isError = d == null || d !in 0..300)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Rozpocznij rejestrację po alarmie", Modifier.weight(1f))
+                    Switch(trigger, { trigger = it })
+                }
+                if (trigger) {
+                    OutlinedTextField(triggerDuration, { triggerDuration = it }, label = { Text("Czas rejestracji (s)") },
+                        supportingText = { Text("10–14400 s") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(triggerInterval, { triggerInterval = it }, label = { Text("Interwał próbek (s)") },
+                        supportingText = { Text("1–60 s") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    if (rec == null) Text("Sprawdź czas i interwał rejestracji.", color = MaterialTheme.colorScheme.error)
+                    Text("Każde nowe potwierdzone przekroczenie uruchamia zapis, jeśli rejestrator jest wolny.", style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Dźwięk", Modifier.weight(1f))
                     Switch(sound, { sound = it })
@@ -111,6 +149,7 @@ fun AlarmSetupDialog(
                     Text("Wibracja", Modifier.weight(1f))
                     Switch(vibration, { vibration = it })
                 }
+                OutlinedButton(onClick = onOpenJournal, modifier = Modifier.fillMaxWidth()) { Text("Dziennik zdarzeń") }
                 OutlinedButton(onClick = { onTest(sound, vibration) }, enabled = sound || vibration,
                     modifier = Modifier.fillMaxWidth()) { Text("Test dźwięku i wibracji") }
                 Text("Dźwięk używa systemowej głośności alarmów. Jeśli go nie słychać, sprawdź głośność Alarm oraz tryb Nie przeszkadzać.",
@@ -185,4 +224,51 @@ fun RecorderSetupDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } }
     )
+}
+
+
+@Composable
+fun AlarmJournalDialog(
+    events: List<AlarmEvent>,
+    onExport: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var confirmClear by remember { mutableStateOf(false) }
+    val time = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize().padding(8.dp), shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Text("Dziennik alarmów (" + events.size + ")", style = MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onExport, enabled = events.isNotEmpty()) { Text("CSV") }
+                    TextButton(onClick = { confirmClear = true }, enabled = events.isNotEmpty()) { Text("Wyczyść") }
+                    TextButton(onClick = onDismiss) { Text("Zamknij") }
+                }
+                Text("Ostatnie 500 potwierdzonych zdarzeń, zapisane w pamięci aplikacji.", style = MaterialTheme.typography.bodySmall)
+                if (events.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Brak zdarzeń.")
+                } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(events) { event ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(time.format(Date(event.timestamp)), style = MaterialTheme.typography.labelSmall)
+                                Text(event.status.label + " • " + String.format(Locale.getDefault(), "%.6g", event.value) + " " + event.unit,
+                                    color = if (event.status.outside) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold)
+                                if (event.startedRecording) Text("Uruchomiono rejestrator", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (confirmClear) AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Usunąć cały dziennik?") },
+            text = { Text("Zapisane serie pomiarów pozostaną. Możesz najpierw wyeksportować zdarzenia do CSV.") },
+            confirmButton = { TextButton(onClick = { onClear(); confirmClear = false }) { Text("Usuń") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Anuluj") } }
+        )
+    }
 }
