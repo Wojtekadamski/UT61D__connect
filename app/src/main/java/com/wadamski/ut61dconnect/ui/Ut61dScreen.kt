@@ -141,12 +141,22 @@ fun Ut61dScreen(
         if (uiState.autoCapture.active) "AUTO • oczekiwanie" else null,
         if (advancedMode) uiState.passFailResult?.status?.label else null
     ).joinToString(" • ").takeIf { it.isNotBlank() }
+    var pendingJsonId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngSegment by rememberSaveable { mutableIntStateOf(0) }
 
     val journalLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) viewModel.exportAlarmEvents(uri)
+    }
+    val jsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val id = pendingJsonId
+        pendingJsonId = null
+        if (uri != null && id != null) viewModel.exportJson(id, uri)
+    }
+    val exportJson: (SavedMeasurementSummary) -> Unit = { record ->
+        pendingJsonId = record.id
+        jsonLauncher.launch("UT61D_${record.savedAt}.json")
     }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val id = pendingCsvId
@@ -418,7 +428,8 @@ fun Ut61dScreen(
                             records = uiState.savedRecords,
                             onOpen = viewModel::openRecord,
                             onExport = exportCsv,
-                            onDelete = viewModel::deleteRecord
+                            onDelete = viewModel::deleteRecord,
+                            advancedMode = advancedMode
                         )
                     }
                 }
@@ -497,7 +508,8 @@ fun Ut61dScreen(
     }
 
     uiState.openedRecord?.let { record ->
-        SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng, advancedMode = advancedMode)
+        SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng, advancedMode = advancedMode,
+            onUpdateDetails = { viewModel.updateSession(record.summary.id, it) }, onExportJson = exportJson)
     }
 
     if (chartExpanded) {

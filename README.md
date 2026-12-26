@@ -21,6 +21,7 @@ Plan kolejnych wydań i lista TODO: **[Roadmapa](ROADMAP.md)**.
 | Inteligentne jednostki | Kompatybilne zakresy (np. Ω/kΩ/MΩ, V/mV, Hz/kHz) są przeliczane dla wykresu, statystyk i alarmów bez utraty historii. |
 | Pauza pomiarów | Wstrzymanie odpytywania miernika i rejestracji bez odłączania USB. |
 | Snapshot | Zapis pojedynczego odczytu z datą, godziną, jednostką i flagami. |
+| Projekty i sesje (zaawansowane) | Nazwy, notatki, wyszukiwanie, znaczniki na zapisanym wykresie, eksport JSON. |
 | Zapis serii | Bufor do 20 000 ramek; trwałe archiwum i ponowne otwieranie zapisanych przebiegów. |
 | Eksport | CSV z kompletnymi danymi zapisanej serii oraz PNG wybranego segmentu wykresu. |
 | Ciągłość | Kolorowa kontrolka odpowiadająca odebranej rezystancji w trybie ciągłości. |
@@ -161,6 +162,8 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 - **CSV** zapisuje plik UTF-8 z czasem UTC, znacznikiem czasu w milisekundach, wartością, jednostką, trybem, flagami i surową ramką HEX.
 - **Zapisz PNG** w widoku archiwalnego wykresu eksportuje obraz wybranego segmentu. Lokalizację obu plików wybiera się w systemowym oknie Androida.
 - **Reset** rozpoczyna nowy bufor i wymaga potwierdzenia, jeśli zawiera niezapisane pomiary. Nie usuwa archiwum.
+
+**Projekty i sesje:** w trybie zaawansowanym otwórz zapis w archiwum i wybierz „Opis / znaczniki”. Wpisz wspólną nazwę projektu, nazwę sesji i notatki. W archiwum wyszukuj je po nazwie lub notatce, zmieniaj kolejność dat. Na zapisanym wykresie włącz Kursory, wybierz punkt A i dodaj znacznik z opisem. Eksport JSON zawiera opis, znaczniki, oryginalne odczyty i flagi. CSV nadal zachowuje dotychczasowy format. Opisy są zapisywane lokalnie, osobno od oryginalnych próbek.
 
 Niezapisany bufor jest przechowywany w pamięci sesji. Zapisz serię przed zamknięciem aplikacji; odinstalowanie usuwa prywatne archiwum, dlatego ważne dane warto eksportować.
 

@@ -10,12 +10,30 @@ data class SavedMeasurementSummary(
     val units: List<String>,
     val firstTime: Long,
     val lastTime: Long,
-    val lastValue: String
+    val lastValue: String,
+    val details: SessionDetails = SessionDetails()
 ) {
     val title: String get() = when (kind) {
         RecordKind.SNAPSHOT -> "Snapshot"
         RecordKind.SERIES -> "Seria pomiarów"
         RecordKind.AUTO_SERIES -> "Rejestracja automatyczna"
+    }
+}
+
+data class SessionMarker(val timestamp: Long, val label: String)
+
+data class SessionDetails(
+    val project: String = "",
+    val name: String = "",
+    val notes: String = "",
+    val markers: List<SessionMarker> = emptyList()
+) {
+    fun validated(firstTime: Long, lastTime: Long): SessionDetails {
+        require(project.length <= 100 && name.length <= 100 && notes.length <= 4000)
+        require(markers.size <= 100)
+        require(markers.all { it.timestamp in firstTime..lastTime && it.label.isNotBlank() && it.label.length <= 100 })
+        return copy(project = project.trim(), name = name.trim(), notes = notes.trim(),
+            markers = markers.map { it.copy(label = it.label.trim()) }.sortedBy { it.timestamp })
     }
 }
 

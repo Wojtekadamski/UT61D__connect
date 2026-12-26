@@ -1,6 +1,10 @@
 package com.wadamski.ut61dconnect.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -12,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.wadamski.ut61dconnect.model.SessionDetails
+import com.wadamski.ut61dconnect.model.SessionMarker
 import com.wadamski.ut61dconnect.model.RecordKind
 import com.wadamski.ut61dconnect.model.SavedMeasurement
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
@@ -62,19 +68,35 @@ fun SavedMeasurementsView(
     records: List<SavedMeasurementSummary>,
     onOpen: (String) -> Unit,
     onExport: (SavedMeasurementSummary) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    advancedMode: Boolean = false
 ) {
     var deleting by remember { mutableStateOf<SavedMeasurementSummary?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var newest by rememberSaveable { mutableStateOf(true) }
+    val visible = remember(records, query, newest, advancedMode) {
+        if (!advancedMode) records else records.filter { record ->
+            listOf(record.details.project, record.details.name, record.details.notes, record.title, record.units.joinToString())
+                .any { it.contains(query.trim(), ignoreCase = true) }
+        }.let { if (newest) it.sortedByDescending { r -> r.savedAt } else it.sortedBy { r -> r.savedAt } }
+    }
     if (records.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Nie ma zapisów. Użyj Snapshot lub Zapisz serię.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(records, key = { it.id }) { record ->
+            if (advancedMode) item {
+                OutlinedTextField(query, { query = it.take(100) }, label = { Text("Szukaj projektu, sesji lub notatki") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { newest = !newest }) { Text(if (newest) "Od najnowszych ↓" else "Od najstarszych ↑") }
+                if (visible.isEmpty()) Text("Brak pasujących zapisów.")
+            }
+            items(visible, key = { it.id }) { record ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
-                        Text("${record.title} • ${formatTime(record.savedAt)}", fontWeight = FontWeight.Bold)
+                        Text("${if (advancedMode) record.details.name.ifBlank { record.title } else record.title} • ${formatTime(record.savedAt)}", fontWeight = FontWeight.Bold)
+                        if (advancedMode && record.details.project.isNotBlank()) Text("Projekt: " + record.details.project, style = MaterialTheme.typography.bodySmall)
                         Text("${record.count} pomiar(y/ów) | ${record.units.joinToString()} | ${record.lastValue}",
                             style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -101,22 +123,35 @@ fun SavedMeasurementDialog(
     onDismiss: () -> Unit,
     onExport: (SavedMeasurementSummary) -> Unit,
     onExportPng: (SavedMeasurementSummary, Int) -> Unit,
-    advancedMode: Boolean = true
+    advancedMode: Boolean = true,
+    onUpdateDetails: (SessionDetails) -> Unit = {},
+    onExportJson: (SavedMeasurementSummary) -> Unit = {}
 ) {
-    val segments = remember(record) { record.segments() }
+    var editDetails by remember(record.summary.id) { mutableStateOf(false) }
+    var markerTime by remember(record.summary.id) { mutableStateOf<Long?>(null) }
+    val details = record.summary.details
+    val segments = remember(record.readings) { record.segments() }
     var selected by remember(record.summary.id) { mutableIntStateOf(0) }
     val segment = segments.getOrNull(selected).orEmpty()
+    val segmentTimes = remember(segment) { segment.map { it.timestamp }.toHashSet() }
     val chart = remember(segment) { MeasurementChart.from(segment.asReversed(), maxSamples = maxOf(1, segment.size)) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().padding(8.dp), shape = MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(record.summary.title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(if (advancedMode) details.name.ifBlank { record.summary.title } else record.summary.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2)
                         Text(formatTime(record.summary.savedAt), style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { onExport(record.summary) }) { Text("CSV") }
                     TextButton(onClick = onDismiss) { Text("Zamknij") }
+                }
+                if (advancedMode) {
+                    if (details.project.isNotBlank()) Text("Projekt: " + details.project, maxLines = 1)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        TextButton(onClick = { editDetails = true }) { Text("Opis / znaczniki") }
+                        TextButton(onClick = { onExportJson(record.summary) }) { Text("JSON") }
+                    }
                 }
                 if (record.summary.kind == RecordKind.SNAPSHOT) {
                     val r = record.readings.single()
@@ -143,8 +178,65 @@ fun SavedMeasurementDialog(
                         hasLiveReading = false, expanded = true, onTogglePause = {}, onToggleExpand = {},
                         modifier = Modifier.fillMaxWidth().weight(1f), archived = true,
                         maxSamples = maxOf(1, segment.size),
-                        advancedMode = advancedMode
+                        advancedMode = advancedMode,
+                        markers = if (advancedMode) details.markers.filter { marker -> marker.timestamp in segmentTimes } else emptyList(),
+                        onMarkCursor = if (advancedMode && details.markers.size < 100) ({ time: Long -> markerTime = time }) else null
                     )
+                }
+            }
+        }
+    }
+    if (editDetails && advancedMode) {
+        SessionDetailsDialog(details, onDismiss = { editDetails = false }, onSave = {
+            onUpdateDetails(it); editDetails = false
+        })
+    }
+    markerTime?.let { time ->
+        if (advancedMode) {
+            var label by remember(time) { mutableStateOf("") }
+            AlertDialog(onDismissRequest = { markerTime = null }, title = { Text("Dodaj znacznik") },
+                text = { Column {
+                    Text(formatTime(time))
+                    OutlinedTextField(label, { label = it.take(100) }, label = { Text("Opis zdarzenia") }, singleLine = true)
+                } },
+                confirmButton = { TextButton(enabled = label.isNotBlank(), onClick = {
+                    onUpdateDetails(details.copy(markers = details.markers + SessionMarker(time, label.trim())))
+                    markerTime = null
+                }) { Text("Dodaj") } },
+                dismissButton = { TextButton(onClick = { markerTime = null }) { Text("Anuluj") } })
+        }
+    }
+}
+
+@Composable
+private fun SessionDetailsDialog(details: SessionDetails, onDismiss: () -> Unit, onSave: (SessionDetails) -> Unit) {
+    var project by rememberSaveable { mutableStateOf(details.project) }
+    var name by rememberSaveable { mutableStateOf(details.name) }
+    var notes by rememberSaveable { mutableStateOf(details.notes) }
+    var markers by remember { mutableStateOf(details.markers) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize().padding(8.dp), shape = MaterialTheme.shapes.medium) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Opis sesji", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Anuluj") }
+                    TextButton(onClick = { onSave(SessionDetails(project, name, notes, markers)) }) { Text("Zapisz") }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(project, { project = it.take(100) }, label = { Text("Projekt") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it.take(100) }, label = { Text("Nazwa sesji") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(notes, { notes = it.take(4000) }, label = { Text("Notatki") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                    Text("Znaczniki (${markers.size}/100)", fontWeight = FontWeight.Bold)
+                    Text("Aby dodać znacznik, włącz Kursory na zapisanym wykresie, wybierz punkt A i dotknij + Znacznik.")
+                    markers.forEachIndexed { index, marker ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(marker.label)
+                                Text(formatTime(marker.timestamp), style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { markers = markers.filterIndexed { i, _ -> i != index } }) { Text("Usuń") }
+                        }
+                    }
                 }
             }
         }

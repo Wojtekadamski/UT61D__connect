@@ -42,6 +42,7 @@ import com.wadamski.ut61dconnect.model.valueIn
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.RecordKind
 import com.wadamski.ut61dconnect.model.SavedMeasurement
+import com.wadamski.ut61dconnect.model.SessionDetails
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.storage.MeasurementCsv
 import com.wadamski.ut61dconnect.storage.AlarmJournal
@@ -721,6 +722,39 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(notice = "Błąd usuwania: ${e.message}") }
+            }
+        }
+    }
+
+    fun updateSession(id: String, details: SessionDetails) {
+        viewModelScope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) { measurementStore.updateDetails(id, details) }
+                _uiState.update { state -> state.copy(
+                    savedRecords = state.savedRecords.map { if (it.id == id) summary else it },
+                    openedRecord = state.openedRecord?.let { if (it.summary.id == id) it.copy(summary = summary) else it },
+                    notice = "Zapisano opis sesji.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd zapisu opisu: ${e.message}") }
+            }
+        }
+    }
+
+    fun exportJson(id: String, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val output = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Nie można otworzyć pliku.")
+                    output.bufferedWriter(Charsets.UTF_8).use { measurementStore.writeJson(id, it) }
+                }
+                _uiState.update { it.copy(notice = "Eksport JSON zakończony.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd eksportu JSON: ${e.message}") }
             }
         }
     }

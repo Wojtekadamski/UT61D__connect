@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wadamski.ut61dconnect.model.MeasurementChart
+import com.wadamski.ut61dconnect.model.SessionMarker
 import com.wadamski.ut61dconnect.model.MeasurementUnits
 import com.wadamski.ut61dconnect.model.ChartWindow
 import com.wadamski.ut61dconnect.model.VisibleStatistics
@@ -71,7 +72,9 @@ fun MeasurementChartView(
     maxSamples: Int = MeasurementChart.MAX_LIVE_SAMPLES,
     automationStatus: String? = null,
     automationAlarm: Boolean = false,
-    advancedMode: Boolean = true
+    advancedMode: Boolean = true,
+    markers: List<SessionMarker> = emptyList(),
+    onMarkCursor: ((Long) -> Unit)? = null
 ) {
     val effectiveMaxSamples = if (advancedMode || archived) maxSamples else minOf(maxSamples, MeasurementChart.MAX_SAMPLES)
     val fullChart = remember(readings, effectiveMaxSamples) { MeasurementChart.from(readings, effectiveMaxSamples) }
@@ -115,7 +118,7 @@ fun MeasurementChartView(
         tonalElevation = 1.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = needsScrollableChart(maxHeight.value - (if (advancedMode) 130f else 0f) - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 52f else 0f), LocalDensity.current.fontScale)
+            val scrollable = needsScrollableChart(maxHeight.value - (if (advancedMode) 130f else 0f) - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 52f else 0f) - (if (cursorMode && onMarkCursor != null) 48f else 0f), LocalDensity.current.fontScale)
             Column(
                 modifier = (if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     else Modifier.fillMaxSize()).padding(10.dp),
@@ -213,6 +216,9 @@ fun MeasurementChartView(
                             " • A: " + (a?.value?.let(::shortNumber) ?: "–") +
                             " • B: " + (b?.value?.let(::shortNumber) ?: "–") + " " + chart.unit,
                             fontSize = 11.sp, color = colorScheme.primary)
+                        if (a != null && onMarkCursor != null) {
+                            TextButton(onClick = { onMarkCursor(a.timestamp) }) { Text("+ Znacznik A") }
+                        }
                         if (a != null && b != null && a.value != null && b.value != null) {
                             val deltaT = (b.timestamp - a.timestamp) / 1000.0
                             val delta = b.value - a.value
@@ -225,7 +231,7 @@ fun MeasurementChartView(
                     ChartCanvas(chart, if (scrollable) Modifier.fillMaxWidth().height(200.dp)
                         else Modifier.fillMaxWidth().weight(1f),
                         interactive = advancedMode, cursorMode = cursorMode, cursorA = cursorA, cursorB = cursorB,
-                        averageLine = averageLine, onTransform = ::transform, onTap = ::chooseCursor)
+                        averageLine = averageLine, markers = markers, onTransform = ::transform, onTap = ::chooseCursor)
                     Text(
                         when {
                             archived && advancedMode -> "Czas HH:mm:ss • przesuń lub uszczypnij wykres"
@@ -274,7 +280,7 @@ private fun ChartNavigation(
 private fun ChartCanvas(
     chart: MeasurementChart, modifier: Modifier = Modifier,
     interactive: Boolean, cursorMode: Boolean, cursorA: Long?, cursorB: Long?, averageLine: Boolean,
-    onTransform: (Double, Double, Double) -> Unit, onTap: (Double) -> Unit
+    markers: List<SessionMarker>, onTransform: (Double, Double, Double) -> Unit, onTap: (Double) -> Unit
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -394,6 +400,16 @@ private fun ChartCanvas(
                     prior = point
                     priorTime = sample.timestamp
                 }
+            }
+        }
+        markers.forEachIndexed { index, marker ->
+            if (marker.timestamp in chart.startTime..chart.endTime) {
+                val x = left + chart.xFraction(marker.timestamp) * width
+                drawLine(averageColor, Offset(x, top), Offset(x, bottom), 1.5.dp.toPx())
+                drawCircle(averageColor, 3.dp.toPx(), Offset(x, top))
+                labelPaint.color = averageColor.toArgb()
+                labelPaint.textAlign = Paint.Align.CENTER
+                native.drawText("◆", x, top + (12 + index % 3 * 10).dp.toPx(), labelPaint)
             }
         }
         if (cursorMode) {

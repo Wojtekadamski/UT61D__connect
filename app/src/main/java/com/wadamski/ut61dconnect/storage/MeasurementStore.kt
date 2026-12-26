@@ -1,5 +1,7 @@
 package com.wadamski.ut61dconnect.storage
 
+import com.wadamski.ut61dconnect.model.SessionDetails
+import com.wadamski.ut61dconnect.model.SessionMarker
 import com.wadamski.ut61dconnect.model.RecordKind
 import com.wadamski.ut61dconnect.model.SavedMeasurement
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
@@ -30,6 +32,7 @@ class MeasurementStore(private val directory: File) {
         return File(directory, id + EXTENSION)
     }
 
+    @Synchronized
     fun save(kind: RecordKind, readings: List<Ut61dReading>): SavedMeasurementSummary {
         require(readings.isNotEmpty())
         require(readings.size <= MAX_CAPTURE)
@@ -57,14 +60,16 @@ class MeasurementStore(private val directory: File) {
         return summary
     }
 
+    @Synchronized
     fun list(): List<SavedMeasurementSummary> = directory.listFiles()
         ?.filter { it.isFile && it.name.endsWith(EXTENSION) }
         ?.mapNotNull { item ->
-            runCatching { item.bufferedReader(Charsets.UTF_8).use { readSummary(JSONObject(it.readLine())) } }.getOrNull()
+            runCatching { item.bufferedReader(Charsets.UTF_8).use { withDetails(readSummary(JSONObject(it.readLine()))) } }.getOrNull()
         }?.sortedByDescending { it.savedAt } ?: emptyList()
 
+    @Synchronized
     fun load(id: String): SavedMeasurement = file(id).bufferedReader(Charsets.UTF_8).use { reader ->
-        val summary = readSummary(JSONObject(reader.readLine()))
+        val summary = withDetails(readSummary(JSONObject(reader.readLine())))
         require(summary.id == id)
         require(summary.count in 1..MAX_CAPTURE)
         val readings = reader.lineSequence().take(summary.count + 1).map { readReading(JSONObject(it)) }.toList()
@@ -72,7 +77,76 @@ class MeasurementStore(private val directory: File) {
         SavedMeasurement(summary, readings)
     }
 
-    fun delete(id: String): Boolean = file(id).delete()
+    @Synchronized
+    fun delete(id: String): Boolean {
+        val deleted = file(id).delete()
+        if (deleted) detailsFile(id).delete()
+        return deleted
+    }
+
+    private fun detailsFile(id: String): File = File(directory, file(id).name + ".details.json")
+
+    private fun detailsJson(details: SessionDetails) = JSONObject().apply {
+        put("project", details.project); put("name", details.name); put("notes", details.notes)
+        put("markers", JSONArray().apply {
+            details.markers.forEach { marker -> put(JSONObject().apply {
+                put("timestamp", marker.timestamp); put("label", marker.label)
+            }) }
+        })
+    }
+
+    private fun withDetails(summary: SavedMeasurementSummary): SavedMeasurementSummary {
+        val sidecar = detailsFile(summary.id)
+        if (!sidecar.isFile) return summary
+        val details = runCatching {
+            val j = JSONObject(sidecar.readText(Charsets.UTF_8))
+            val markers = j.optJSONArray("markers") ?: JSONArray()
+            SessionDetails(j.optString("project"), j.optString("name"), j.optString("notes"),
+                (0 until markers.length()).map { i ->
+                    val marker = markers.getJSONObject(i)
+                    SessionMarker(marker.getLong("timestamp"), marker.getString("label"))
+                }).validated(summary.firstTime, summary.lastTime)
+        }.getOrDefault(SessionDetails())
+        return summary.copy(details = details)
+    }
+
+    @Synchronized
+    fun updateDetails(id: String, details: SessionDetails): SavedMeasurementSummary {
+        val record = load(id)
+        val validated = details.validated(record.summary.firstTime, record.summary.lastTime)
+        require(validated.markers.all { marker -> record.readings.any { it.timestamp == marker.timestamp } }) {
+            "Znacznik musi odpowiadać zapisanej próbce."
+        }
+        val target = detailsFile(id)
+        val temporary = File(directory, ".$id.details.tmp")
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(detailsJson(validated).toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            if (!temporary.renameTo(target)) throw IOException("Nie udało się zapisać opisu.")
+        } finally {
+            temporary.delete()
+        }
+        return record.summary.copy(details = validated)
+    }
+
+    /** Streaming export, without changing CSV or the original archive format. */
+    @Synchronized
+    fun writeJson(id: String, writer: Writer) {
+        val record = load(id)
+        writer.write("{\"schema\":1,\"summary\":")
+        writer.write(summaryJson(record.summary).toString())
+        writer.write(",\"details\":")
+        writer.write(detailsJson(record.summary.details).toString())
+        writer.write(",\"readings\":[")
+        record.readings.forEachIndexed { index, reading ->
+            if (index > 0) writer.write(",")
+            writer.write(readingJson(reading).toString())
+        }
+        writer.write("]}")
+        writer.flush()
+    }
 
     private fun summaryJson(s: SavedMeasurementSummary) = JSONObject().apply {
         put("schema", 1); put("id", s.id); put("kind", s.kind.name); put("savedAt", s.savedAt)

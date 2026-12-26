@@ -47,20 +47,23 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Weryfikacja CI i wydanie 1.8.2
 - [ ] Próba profili i stabilności na urządzeniu odczytu
 
-## 1.8.3 — Testy pomiarowe (w trakcie weryfikacji)
+## 1.8.3 — Testy pomiarowe (wydane)
 
 - [x] PASS/FAIL: nominalna wartość, tolerancja procentowa lub bezwzględna
 - [x] Auto Hold i Auto Snapshot po pełnym oknie stabilnych odczytów; pojedyncza akcja po uzbrojeniu
 - [x] Wartość odniesienia, kompensacja pomocnicza i różnica procentowa bez zmiany surowych danych
 - [x] Wszystkie narzędzia zgrupowane w trybie zaawansowanym (aktywne zamrożenie i oczekujący zapis można zawsze zakończyć)
-- [ ] Kompilacja, wydanie, próba z miernikiem
+- [x] Kompilacja, testy i podpisane wydanie 1.8.3
+- [ ] Próba z miernikiem
 
 ## 1.9 — Sesje pomiarowe i dokumentacja
 
-- [ ] Nazwane projekty i sesje, notatki oraz znaczniki czasu na wykresie
+- [x] Nazwane projekty i sesje, notatki oraz znaczniki czasu na zapisanym wykresie (tylko rzeczywiste próbki)
 - [ ] Zdjęcie badanego urządzenia przez systemowy wybór pliku/aparatu
 - [ ] Porównanie zgodnych serii pomiarowych i filtrowanie
-- [ ] Wyszukiwanie, sortowanie, edycja opisów i eksport JSON
+- [x] Wyszukiwanie, sortowanie, edycja opisów i eksport JSON
+- [ ] Weryfikacja CI i wydanie 1.9
+- [ ] Próba archiwum i znaczników na urządzeniu
 
 ## 2.0 — Niezawodny rejestrator laboratoryjny
 

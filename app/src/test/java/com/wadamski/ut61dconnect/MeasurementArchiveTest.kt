@@ -77,6 +77,42 @@ class MeasurementArchiveTest {
         assertEquals(listOf(b.id),s.list().map { it.id })
     }
 
+    @Test fun sessionDetailsPersistWithoutChangingRawArchive() {
+        val dir = folder.newFolder()
+        val store = MeasurementStore(dir)
+        val data = listOf(sample(1000,1.0), sample(2000,2.0))
+        val s = store.save(RecordKind.SERIES,data)
+        val raw = java.io.File(dir, s.id + ".ut61")
+        val before = raw.readText()
+        val details = SessionDetails("Zasilacze", "Test A", "notatka", listOf(SessionMarker(2000,"zmiana")))
+        store.updateDetails(s.id, details)
+        val reopened = MeasurementStore(dir)
+        assertEquals(details, reopened.list().single().details)
+        assertEquals(details, reopened.load(s.id).summary.details)
+        assertEquals(data, reopened.load(s.id).readings)
+        assertEquals(before, raw.readText())
+        val exported = StringWriter()
+        reopened.writeJson(s.id, exported)
+        val json = org.json.JSONObject(exported.toString())
+        assertEquals("Zasilacze",json.getJSONObject("details").getString("project"))
+        assertEquals(2,json.getJSONArray("readings").length())
+        assertEquals("AB CD 10",json.getJSONArray("readings").getJSONObject(0).getString("hex"))
+        assertTrue(reopened.delete(s.id))
+        assertTrue(dir.listFiles()!!.isEmpty())
+    }
+
+    @Test fun markersMustReferToActualSamples() {
+        val store = MeasurementStore(folder.newFolder())
+        val s = store.save(RecordKind.SERIES, listOf(sample(1000,1.0), sample(3000,3.0)))
+        val invalid = runCatching { store.updateDetails(s.id, SessionDetails(markers = listOf(SessionMarker(2000,"x")))) }
+        assertTrue(invalid.isFailure)
+        assertEquals(SessionDetails(),store.load(s.id).summary.details)
+        val good = SessionDetails(markers = listOf(SessionMarker(3000," c "),SessionMarker(1000,"a")))
+        assertEquals(listOf(SessionMarker(1000,"a"),SessionMarker(3000,"c")),store.updateDetails(s.id, good).details.markers)
+        store.updateDetails(s.id, SessionDetails())
+        assertTrue(store.load(s.id).summary.details.markers.isEmpty())
+    }
+
     @Test fun continuityThresholdsAndMode() {
         assertNull(sample(1,1.0,"Ω",6).continuityStatus())
         assertEquals(ContinuityStatus.CLOSED,sample(1,0.0,"Ω",7).continuityStatus())
