@@ -253,3 +253,7 @@ Na Windows:
 ## Eksperymentalna częstotliwość odczytu (2.3.0-beta.1)
 
 W becie: włącz tryb zaawansowany, Ustawienia → Częstotliwość odpytywania • BETA. 1 Hz pozostaje domyślne; 2 Hz (500 ms) i 3 Hz (333 ms) skracają odstęp pomiędzy zapytaniami, ale nie gwarantują nowych fizycznych pomiarów. Jakość USB pokazuje żądany interwał i rzeczywiste tempo odebranych poprawnych ramek z ostatnich pięciu sekund. W rejestratorze wybierz „Zapisuj każdą odebraną ramkę”; zapisuje on rzeczywiście odebrane dane, również identyczne wartości, bez interpolacji. Ograniczenie 20 000 ramek może skrócić sesję przed ustawionym limitem czasu. Funkcje te są wyłącznie w becie do czasu prób fizycznych. Porównaj na baterii 1/2/3 Hz, ilość ramek, błędy USB i przebieg zapisanej serii; jeśli występują problemy, wróć do 1 Hz.
+
+## Uproszczony interfejs (2.3.0-beta.2)
+
+Na głównym pasku są tylko Wykres oraz Zapisane. Wykres domyślnie pokazuje bieżący odczyt, połączenie, zapis i statystyki. Na telefonie widok przewija się do wykresu o stałej minimalnej wysokości. Przycisk Więcej w nagłówku otwiera ekran z opisanymi funkcjami, pogrupowanymi według celu: ustawienia, historia i wykres, narzędzia pomiarowe, połączenie USB. Historia jest zawsze dostępna w menu, USB RAW i złożone narzędzia tylko w trybie zaawansowanym. Aktywny alarm, rejestrator i test można obsłużyć również bez otwierania menu i bez włączania ponownie trybu zaawansowanego. Zmiana jest eksperymentalna, tylko w becie do akceptacji po próbach na telefonie/tablecie.

@@ -30,8 +30,14 @@ class AppPreferencesTest {
     }
 
     @Test fun basicModeHidesDiagnosticsButKeepsActiveTools() {
-        assertEquals(listOf(0, 1, 3), DashboardPresentation.tabs(false))
-        assertEquals(listOf(0, 1, 2, 3), DashboardPresentation.tabs(true))
+        assertEquals(listOf(1, 3), DashboardPresentation.tabs(false))
+        assertEquals(listOf(1, 3), DashboardPresentation.tabs(true))
+        assertEquals(1,DashboardPresentation.normalizeTab(0))
+        assertEquals(1,DashboardPresentation.normalizeTab(2))
+        assertEquals(3,DashboardPresentation.normalizeTab(3))
+        assertTrue(DashboardPresentation.showHistoryInMenu())
+        assertFalse(DashboardPresentation.showRawInMenu(false))
+        assertTrue(DashboardPresentation.showRawInMenu(true))
         assertFalse(DashboardPresentation.showAutomationTools(false, false, false, false))
         assertTrue(DashboardPresentation.showAutomationTools(false, true, false, false))
         assertTrue(DashboardPresentation.showAutomationTools(false, false, true, false))

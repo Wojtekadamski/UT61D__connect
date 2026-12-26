@@ -50,7 +50,7 @@ fun CaptureToolbar(
             }
             Button(onClick = onSnapshot, enabled = captureCount > 0 && !saving, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 7.dp)) {
-                Text("Snapshot", fontSize = 12.sp)
+                Text("Zapisz odczyt", fontSize = 12.sp)
             }
             Button(onClick = onSaveSeries, enabled = captureCount > 0 && !saving, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 7.dp)) {
@@ -201,7 +201,7 @@ fun SavedMeasurementDialog(
                     Text(listOfNotNull(if (r.isAc) "AC" else if (r.isDc) "DC" else null,
                         if (r.isAutoRange) "AUTO" else null, if (r.isHold) "HOLD" else null).joinToString(" • "))
                     Spacer(Modifier.height(12.dp))
-                    Text("RAW: ${r.rawHex}", style = MaterialTheme.typography.bodySmall)
+                    if (advancedMode) Text("RAW: ${r.rawHex}", style = MaterialTheme.typography.bodySmall)
                 } else {
                     if (segments.size > 1) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

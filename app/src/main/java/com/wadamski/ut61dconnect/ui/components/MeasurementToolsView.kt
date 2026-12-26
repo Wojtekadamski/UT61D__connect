@@ -30,35 +30,27 @@ fun MeasurementToolsBar(
     recorder: RecorderStatus,
     onAlarm: () -> Unit,
     onRecorder: () -> Unit,
-    onProfiles: (() -> Unit)? = null,
-    onStability: (() -> Unit)? = null,
+    showRecorder: Boolean,
     onTests: (() -> Unit)? = null,
-    stabilitySummary: String? = null,
     testSummary: String? = null
 ) {
-    var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedButton(onClick = onAlarm, modifier = Modifier.weight(1f),
+            if (alarm != null) OutlinedButton(onClick = onAlarm, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
-                Text(if (alarm != null) "Alarm • " + alarmStatus.label else "Alarm progowy",
-                    fontSize = 12.sp, color = if (alarmStatus.outside) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Text("Alarm • " + alarmStatus.label, fontSize = 12.sp,
+                    color = if (alarmStatus.outside) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
-            OutlinedButton(onClick = onRecorder, modifier = Modifier.weight(1f),
+            if (showRecorder) OutlinedButton(onClick = onRecorder, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
                 Text(if (recorder.active) "REC • " + formatRemaining(recorder.remainingSeconds) else "Rejestrator",
                     fontSize = 12.sp)
             }
-            if (onProfiles != null || onStability != null || onTests != null) Box {
-                TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Więcej", fontSize = 12.sp) }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    if (onProfiles != null) DropdownMenuItem(text = { Text("Profile pomiarów") }, onClick = { expanded = false; onProfiles() })
-                    if (onStability != null) DropdownMenuItem(text = { Text("Test stabilności") }, onClick = { expanded = false; onStability() })
-                    if (onTests != null) DropdownMenuItem(text = { Text("Testy pomiarowe") }, onClick = { expanded = false; onTests() })
-                }
+            if (onTests != null) OutlinedButton(onClick = onTests, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
+                Text("Test aktywny",fontSize = 12.sp)
             }
         }
-        if (!stabilitySummary.isNullOrBlank()) Text(stabilitySummary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!testSummary.isNullOrBlank()) Text(testSummary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (recorder.pending || recorder.phase == RecorderPhase.SAVED || recorder.phase == RecorderPhase.EMPTY) {
             Text(recorderLabel(recorder), fontSize = 11.sp,

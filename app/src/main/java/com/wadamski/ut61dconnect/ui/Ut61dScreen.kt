@@ -87,6 +87,10 @@ import com.wadamski.ut61dconnect.ui.components.LargeReadingDialog
 import com.wadamski.ut61dconnect.ui.components.MeasurementChartView
 import com.wadamski.ut61dconnect.ui.components.CaptureToolbar
 import com.wadamski.ut61dconnect.ui.components.MeasurementToolsBar
+import com.wadamski.ut61dconnect.ui.components.DashboardMenu
+import com.wadamski.ut61dconnect.ui.components.DashboardAction
+import com.wadamski.ut61dconnect.ui.components.DashboardSection
+import com.wadamski.ut61dconnect.ui.components.SecondaryPanel
 import com.wadamski.ut61dconnect.ui.components.AlarmSetupDialog
 import com.wadamski.ut61dconnect.ui.components.AlarmJournalDialog
 import com.wadamski.ut61dconnect.ui.components.ProfileManagerDialog
@@ -115,11 +119,15 @@ fun Ut61dScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(1) }
+    var showMainMenu by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showRawConsole by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(selectedTab) { selectedTab = DashboardPresentation.normalizeTab(selectedTab) }
     var frozenChart by remember { mutableStateOf<List<Ut61dReading>?>(null) }
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
     var showLargeDisplay by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(advancedMode) { if (!advancedMode && selectedTab == 2) selectedTab = 0 }
+    LaunchedEffect(advancedMode) { if (!advancedMode) showRawConsole = false }
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
@@ -316,8 +324,7 @@ fun Ut61dScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = { chartExpanded = true }) { Text("Wykres", maxLines = 1) }
-                    TextButton(onClick = onOpenSettings) { Text("Ustawienia", maxLines = 1) }
+                    TextButton(onClick = { showMainMenu = true }) { Text("Więcej ⋮", maxLines = 1) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -346,16 +353,11 @@ fun Ut61dScreen(
                     }
                 )
 
-                if (advancedMode && uiState.isConnected) {
-                    TextButton(onClick = { showUsbDetails = !showUsbDetails }) {
-                        Text(if (showUsbDetails) "Ukryj urządzenia USB" else "Pokaż urządzenia USB", fontSize = 11.sp)
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 ControlsToolbar(
                     baudRate = uiState.baudRate,
-                    showBaud = advancedMode,
+                    showBaud = advancedMode && showUsbDetails,
                     fixedHid = uiState.deviceList.firstOrNull { it.deviceName == uiState.selectedDeviceName }?.let {
                         UsbSerialManager.isCh9329(it.vendorId, it.productId)
                     } == true,
@@ -374,11 +376,7 @@ fun Ut61dScreen(
                             Toast.makeText(context, "Wybierz urządzenie USB!", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    onDisconnectClick = { viewModel.disconnect() },
-                    onClearStatsClick = {
-                        if (uiState.captureCount > 0) resetConfirmation = true
-                        else { frozenChart = null; viewModel.clearStats() }
-                    }
+                    onDisconnectClick = { viewModel.disconnect() }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -402,17 +400,17 @@ fun Ut61dScreen(
                     onSnapshot = viewModel::saveSnapshot,
                     onSaveSeries = viewModel::saveSeries
                 )
-                if (DashboardPresentation.showAutomationTools(advancedMode, uiState.alarmRule != null || uiState.autoCapture.active, uiState.recorder.active, uiState.recorder.pending || uiState.autoCapture.pending)) MeasurementToolsBar(
+                val activeTests = uiState.autoCapture.active || uiState.autoCapture.pending || uiState.heldReading != null
+                if (DashboardPresentation.showAutomationTools(advancedMode, uiState.alarmRule != null || activeTests,
+                    uiState.recorder.active || uiState.backgroundStarting, uiState.recorder.pending)) MeasurementToolsBar(
                     alarm = uiState.alarmRule,
                     alarmStatus = uiState.alarmStatus,
                     recorder = uiState.recorder,
                     onAlarm = { showAlarm = true },
                     onRecorder = { showRecorder = true },
-                    onProfiles = if (advancedMode) ({ showProfiles = true }) else null,
-                    onStability = if (advancedMode) ({ showStability = true }) else null,
-                    onTests = if (advancedMode || uiState.autoCapture.active || uiState.autoCapture.pending) ({ showTests = true }) else null,
-                    stabilitySummary = if (advancedMode) uiState.stabilityResult?.let { "Stabilność: " + it.status.label } else null,
-                    testSummary = if (uiState.autoCapture.active || uiState.autoCapture.pending) autoCaptureLabel(uiState.autoCapture) else if (advancedMode) uiState.relativeResult?.let { "Δ " + String.format(Locale.US, "%.6g", it.delta) + " " + it.unit } else null
+                    showRecorder = uiState.recorder.active || uiState.recorder.pending || uiState.backgroundStarting,
+                    onTests = if (activeTests) ({ showTests = true }) else null,
+                    testSummary = if (activeTests) autoCaptureLabel(uiState.autoCapture) else null
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -425,79 +423,91 @@ fun Ut61dScreen(
                     unit = uiState.readingHistory.firstOrNull()?.unit ?: uiState.latestReading?.unit ?: ""
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
             }
             val dashboardTabs: @Composable () -> Unit = {
                 val visibleTabs = DashboardPresentation.tabs(advancedMode)
-                TabRow(selectedTabIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text(if (compact) "Pomiary" else "Historia (${uiState.readingHistory.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Wykres") }
-                    )
-                    if (advancedMode) Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        text = { Text(if (compact) "USB" else "USB RAW", maxLines = 1) }
-                    )
-                    Tab(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        text = { Text(if (compact) "Zapisane" else "Zapisane (${uiState.savedRecords.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
+                TabRow(selectedTabIndex = visibleTabs.indexOf(DashboardPresentation.normalizeTab(selectedTab))) {
+                    Tab(selected = selectedTab != 3,onClick = { selectedTab = 1 },text = { Text("Wykres") })
+                    Tab(selected = selectedTab == 3,onClick = { selectedTab = 3 },
+                        text = { Text("Zapisane (${uiState.savedRecords.size})",maxLines = 1,overflow = TextOverflow.Ellipsis) })
                 }
             }
+            val liveChart: @Composable (Modifier) -> Unit = { chartModifier ->
+                MeasurementChartView(
+                    readings = chartReadings, paused = frozenChart != null,
+                    isConnected = uiState.isConnected,
+                    hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
+                    expanded = false,onTogglePause = toggleChartPause,onToggleExpand = { chartExpanded = true },
+                    modifier = chartModifier,automationStatus = automationStatus,automationAlarm = uiState.alarmStatus.outside,
+                    advancedMode = advancedMode
+                )
+            }
             Column(Modifier.fillMaxSize()) {
-                // Compact windows keep navigation visible and dedicate the entire
-                // remaining surface to the selected tab, rather than starving the chart.
-                if (compact) dashboardTabs()
-                if (!compact && selectedTab != 3) measurementHeader()
-                if (!compact) dashboardTabs()
-                Spacer(modifier = Modifier.height(8.dp))
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (selectedTab) {
-                        0 -> HistoryListSection(
-                            history = uiState.readingHistory,
-                            header = if (compact) measurementHeader else null
-                        )
-                        1 -> MeasurementChartView(
-                            readings = chartReadings,
-                            paused = frozenChart != null,
-                            isConnected = uiState.isConnected,
-                            hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
-                            expanded = false,
-                            onTogglePause = toggleChartPause,
-                            onToggleExpand = { chartExpanded = true },
-                            modifier = Modifier.fillMaxSize(),
-                            automationStatus = automationStatus,
-                            automationAlarm = uiState.alarmStatus.outside,
-                            advancedMode = advancedMode
-                        )
-                        2 -> RawConsoleSection(
-                            logs = uiState.logs,
-                            rawHex = uiState.rawHexLogs,
-                            onClearLogs = { viewModel.clearLogs() },
-                            onReception = { showUsbReception = true },
-                            onExport = { diagnosticLogs = true; diagnosticRaw = false; showDiagnosticsExport = true }
-                        )
-                        3 -> SavedMeasurementsView(
-                            records = uiState.savedRecords,
-                            onOpen = viewModel::openRecord,
-                            onExport = exportCsv,
-                            onDelete = viewModel::deleteRecord,
-                            advancedMode = advancedMode,
-                            onCompare = { showComparison = true }
-                        )
+                dashboardTabs()
+                Spacer(Modifier.height(6.dp))
+                if (selectedTab == 3) {
+                    SavedMeasurementsView(uiState.savedRecords,viewModel::openRecord,exportCsv,viewModel::deleteRecord,
+                        advancedMode = advancedMode,onCompare = { showComparison = true })
+                } else if (compact) {
+                    // The single live page always contains the connection and meter controls
+                    // plus a chart of real height, even on a small phone or large font.
+                    val chartHeight = (if (advancedMode) 440 else 320).dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    LazyColumn(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { Column { measurementHeader() } }
+                        item { liveChart(Modifier.fillMaxWidth().height(chartHeight)) }
                     }
+                } else {
+                    measurementHeader()
+                    liveChart(Modifier.fillMaxWidth().weight(1f))
                 }
             }
         }
+    }
+
+    if (showMainMenu) {
+        val sections = buildList {
+            add(DashboardSection("Aplikacja",listOf(
+                DashboardAction("Ustawienia","Motyw, czcionka, tryb zaawansowany, częstotliwość odczytu i kanał beta.",onOpenSettings)
+            )))
+            add(DashboardSection("Pomiary i wykres",listOf(
+                DashboardAction("Historia bieżąca","Lista ostatnich odczytów z godziną i jednostką.") { showHistory = true },
+                DashboardAction("Pełny ekran wykresu","Większy wykres, wygodne przewijanie i powiększanie.") { chartExpanded = true },
+                DashboardAction("Duży wyświetlacz","Pokaż bieżący odczyt w dużym rozmiarze.") { showLargeDisplay = true },
+                DashboardAction("Nowa seria (reset)","Wyczyść bufor i statystyki. Zapisane pomiary pozostaną.") {
+                    if (uiState.captureCount > 0) resetConfirmation = true else { frozenChart = null; viewModel.clearStats() }
+                }
+            )))
+            val actions = buildList {
+                if (advancedMode || uiState.recorder.active || uiState.recorder.pending || uiState.backgroundStarting)
+                    add(DashboardAction("Rejestrator","Automatycznie zapisuje odczyty przez zadany czas, opcjonalnie w tle.") { showRecorder = true })
+                if (advancedMode || uiState.alarmRule != null)
+                    add(DashboardAction("Alarm progowy","Dźwięk lub wibracja po przekroczeniu ustawionej granicy.") { showAlarm = true })
+                if (advancedMode) {
+                    add(DashboardAction("Profile pomiarów","Zapisz i wczytaj zestaw ustawień alarmu, rejestracji i stabilności.") { showProfiles = true })
+                    add(DashboardAction("Test stabilności","Sprawdź, czy odczyt mieści się w dopuszczalnym zakresie wahań przez określony czas.") { showStability = true })
+                }
+                if (advancedMode || uiState.autoCapture.active || uiState.autoCapture.pending || uiState.heldReading != null)
+                    add(DashboardAction("Testy pomiarowe","PASS/FAIL (tolerancja), automatyczne zatrzymanie lub zapis stabilnego odczytu i wartość odniesienia.") { showTests = true })
+            }
+            if (actions.isNotEmpty()) add(DashboardSection("Narzędzia pomiarowe",actions))
+            if (DashboardPresentation.showRawInMenu(advancedMode)) add(DashboardSection("Połączenie USB",listOf(
+                DashboardAction(if(showUsbDetails) "Ukryj szczegóły USB" else "Pokaż szczegóły USB",
+                    "Wybór kabla, uprawnienia i ustawienia transportu.") { showUsbDetails = !showUsbDetails; selectedTab = 1 },
+                DashboardAction("Jakość USB","Tempo odbioru, stan połączenia, przerwy i błędy ramek.") { showUsbReception = true },
+                DashboardAction("USB RAW – logi techniczne","Surowe ramki, komunikaty sterownika i eksport diagnostyki.") { showRawConsole = true }
+            )))
+        }
+        DashboardMenu(sections,onDismiss = { showMainMenu = false })
+    }
+    if (showHistory) SecondaryPanel("Historia bieżąca (${uiState.readingHistory.size})",onDismiss = { showHistory = false }) {
+        HistoryListSection(uiState.readingHistory)
+    }
+    if (showRawConsole && advancedMode) SecondaryPanel("USB RAW – diagnostyka",onDismiss = { showRawConsole = false }) {
+        RawConsoleSection(uiState.logs,uiState.rawHexLogs,onClearLogs = viewModel::clearLogs,
+            onReception = { showUsbReception = true },
+            onExport = { diagnosticLogs = true; diagnosticRaw = false; showDiagnosticsExport = true })
     }
 
     if (showDiagnosticsExport && advancedMode) {
@@ -716,12 +726,11 @@ private fun ControlsToolbar(
     onBaudExpandedChange: (Boolean) -> Unit,
     onSelectBaud: (Int) -> Unit,
     onConnectClick: () -> Unit,
-    onDisconnectClick: () -> Unit,
-    onClearStatsClick: () -> Unit
+    onDisconnectClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (showBaud) Arrangement.SpaceBetween else Arrangement.End,
+        horizontalArrangement = if (showBaud) Arrangement.SpaceBetween else Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showBaud) Box {
@@ -741,28 +750,23 @@ private fun ControlsToolbar(
             }
         }
 
-        Row {
+        Row(modifier = if (showBaud) Modifier else Modifier.fillMaxWidth(),
+            horizontalArrangement = if (isConnected) Arrangement.End else Arrangement.Center) {
             if (isConnected) {
-                Button(
-                    onClick = onDisconnectClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1744))
-                ) {
+                OutlinedButton(onClick = onDisconnectClick) {
                     Text("Rozłącz")
                 }
             } else {
                 Button(
                     onClick = onConnectClick,
+                    modifier = if (showBaud) Modifier else Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C853))
                 ) {
                     Text("Połącz")
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            OutlinedButton(onClick = onClearStatsClick) {
-                Text("Reset")
-            }
+ 
         }
     }
 }
@@ -779,57 +783,42 @@ private fun StatisticsCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceAround
-        ) {
-            StatItem(label = "MIN", value = min?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---")
-            StatItem(label = "MAX", value = max?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---")
-            StatItem(label = "ŚR. (100)", value = avg?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---")
-            StatItem(label = "RAMKI", value = packets.toString())
+        val values = listOf(
+            "MIN" to (min?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---"),
+            "MAX" to (max?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---"),
+            "ŚR. (100)" to (avg?.let { String.format(Locale.US, "%.6g %s", it, unit) } ?: "---"),
+            "RAMKI" to packets.toString()
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
+            val perRow = if (maxWidth.value < 360f * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 4
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                values.chunked(perRow).forEach { row ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { (label,value) -> StatItem(label,value,Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+private fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier,horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun HistoryListSection(
-    history: List<Ut61dReading>,
-    header: (@Composable () -> Unit)? = null
-) {
+private fun HistoryListSection(history: List<Ut61dReading>) {
     val dateFormat = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()) }
-
-    if (history.isEmpty() && header == null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("Brak odebranych pomiarów. Naciśnij 'Połącz'.", color = Color.Gray)
+    if (history.isEmpty()) {
+        Box(Modifier.fillMaxSize(),contentAlignment = Alignment.Center) {
+            Text("Brak odebranych pomiarów. Połącz miernik.",color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            if (header != null) {
-                item { Column { header() } }
-                item {
-                    Text("Historia (${history.size})", fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(vertical = 8.dp))
-                }
-            }
-            if (history.isEmpty()) {
-                item {
-                    Text("Brak odebranych pomiarów. Naciśnij 'Połącz'.", color = Color.Gray,
-                        modifier = Modifier.padding(vertical = 12.dp))
-                }
-            }
+        LazyColumn(Modifier.fillMaxSize()) {
             items(history) { reading ->
                 Row(
                     modifier = Modifier

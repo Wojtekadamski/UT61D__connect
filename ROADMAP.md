@@ -117,6 +117,13 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [x] CI i podpisana [publikacja prerelease 2.3.0-beta.1](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.1); Latest pozostaje 2.2.1.
 - [ ] Próby fizyczne przed przeniesieniem szybkości do master.
 
+## Uproszczona nawigacja (beta.2)
+
+- [x] Dwie główne zakładki, historia i USB RAW pod Więcej.
+- [x] Jeden pełnoekranowy ekran narzędzi z krótkimi opisami; aktywne funkcje dostępne bez menu.
+- [x] Przewijany widok na małym ekranie i uproszczone etykiety.
+- [ ] CI i publikacja 2.3.0-beta.2; próba fizyczna przed przeniesieniem do stabilnego kanału.
+
 ## Zasady
 
 - Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.
