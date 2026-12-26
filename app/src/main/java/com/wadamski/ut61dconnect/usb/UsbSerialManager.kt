@@ -9,6 +9,9 @@ import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.Ut61dReading
+import com.wadamski.ut61dconnect.model.UsbReception
+import com.wadamski.ut61dconnect.model.ReceptionTracker
+import com.wadamski.ut61dconnect.model.UsbReconnectTarget
 import com.wadamski.ut61dconnect.parser.Ut61PlusParser
 import com.wadamski.ut61dconnect.parser.Ut61PlusParser.Companion.hex
 import kotlinx.coroutines.CancellationException
@@ -50,6 +53,8 @@ class UsbSerialManager(context: Context) {
         log(if (paused) "Pauza pomiarów: odpytywanie wstrzymane." else "Pomiary wznowione.")
     }
 
+    private val _reception = MutableStateFlow(UsbReception())
+    val reception = _reception.asStateFlow()
     private val _connectedDevice = MutableStateFlow<UsbDevice?>(null)
     val connectedDevice = _connectedDevice.asStateFlow()
     private val _isConnected = MutableStateFlow(false)
@@ -74,10 +79,21 @@ class UsbSerialManager(context: Context) {
 
     fun getUsbDevice(deviceName: String): UsbDevice? = usbManager.deviceList[deviceName]
 
+    fun reconnectTarget(device: UsbDevice, baud: Int): UsbReconnectTarget = UsbReconnectTarget(
+        device.deviceName,device.vendorId,device.productId,runCatching { device.serialNumber }.getOrNull(),baud)
+
+    fun reconnectCandidate(target: UsbReconnectTarget): UsbDevice? {
+        val device = usbManager.deviceList[target.name] ?: return null
+        if (!usbManager.hasPermission(device)) return null
+        val serial = runCatching { device.serialNumber }.getOrNull()
+        return device.takeIf { target.matches(it.deviceName,it.vendorId,it.productId,serial) }
+    }
+
     @Synchronized
     fun connect(device: UsbDevice, baudRate: Int = 9600) {
         sessionJob?.cancel()
         val token = ++generation
+        _reception.value = UsbReception()
         measurementsPaused = false
         _isConnected.value = false
         _connectedDevice.value = null
@@ -94,7 +110,10 @@ class UsbSerialManager(context: Context) {
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "USB session failed", e)
-                    if (isCurrent(token)) log("Błąd połączenia USB: ${e.message}")
+                    if (isCurrent(token)) {
+                        log("Błąd połączenia USB: ${e.message}")
+                        recordReceptionError(token,e.message ?: "Błąd USB")
+                    }
                 } finally {
                     clearConnection(token)
                 }
@@ -159,6 +178,8 @@ class UsbSerialManager(context: Context) {
         read: suspend () -> ByteArray?
     ) {
         val parser = Ut61PlusParser()
+        val tracker = ReceptionTracker(SystemClock.elapsedRealtime())
+        var lastPublish = 0L
         val command = Ut61PlusParser.measurementRequest()
         var nextPoll = 0L
         var lastValid = SystemClock.elapsedRealtime()
@@ -170,13 +191,18 @@ class UsbSerialManager(context: Context) {
             val pausedNow = measurementsPaused
             if (pausedNow != wasPaused) {
                 parser.reset()
+                tracker.setPaused(pausedNow)
                 lastValid = now
                 lastWarning = now
                 nextPoll = now
                 wasPaused = pausedNow
             }
             if (!pausedNow && now >= nextPoll) {
-                if (send(command)) {
+                val sent = try { send(command) } catch (e: Exception) {
+                    tracker.poll(false); publishReception(token,tracker.snapshot(now,parser.metrics)); throw e
+                }
+                tracker.poll(sent)
+                if (sent) {
                     _rawHexFlow.emit("UART TX: ${command.hex()}")
                 } else {
                     _rawHexFlow.emit("UART TX nieudany: ${command.hex()}")
@@ -186,10 +212,12 @@ class UsbSerialManager(context: Context) {
             val payload = read()
             if (!isCurrent(token)) break
             if (payload != null && payload.isNotEmpty()) {
+                tracker.payload(payload.size)
                 _rawHexFlow.emit("UART RX [${payload.size} B]: ${payload.hex()}")
                 for (reading in parser.feedBytes(payload)) {
                     if (!isCurrent(token) || measurementsPaused || pausedNow) break
                     lastValid = SystemClock.elapsedRealtime()
+                    tracker.delivered(lastValid)
                     _readingsFlow.emit(reading)
                     log("Pomiar: ${reading.formattedValue} ${reading.unit}")
                 }
@@ -198,11 +226,24 @@ class UsbSerialManager(context: Context) {
             // immediately. Avoid spinning at full CPU in that case.
             if (payload == null || payload.isEmpty()) delay(20)
             val after = SystemClock.elapsedRealtime()
+            if (after-lastPublish >= 500L || (payload != null && payload.isNotEmpty())) {
+                publishReception(token,tracker.snapshot(after,parser.metrics)); lastPublish = after
+            }
             if (!measurementsPaused && after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
                 log("USB otwarte, brak poprawnych ramek pomiarowych. Sprawdź symbol USB i kabel optyczny miernika.")
                 lastWarning = after
             }
         }
+    }
+
+    @Synchronized
+    private fun publishReception(token: Long, stats: UsbReception) {
+        if (generation == token) _reception.value = stats
+    }
+
+    @Synchronized
+    private fun recordReceptionError(token: Long, error: String) {
+        if (generation == token) _reception.value = _reception.value.copy(lastError = error)
     }
 
     @Synchronized

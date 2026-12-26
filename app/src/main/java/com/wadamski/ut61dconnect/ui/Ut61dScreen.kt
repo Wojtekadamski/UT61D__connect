@@ -94,6 +94,7 @@ import com.wadamski.ut61dconnect.ui.components.RecorderSetupDialog
 import com.wadamski.ut61dconnect.ui.components.formatRemaining
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementsView
 import com.wadamski.ut61dconnect.ui.components.SessionComparisonDialog
+import com.wadamski.ut61dconnect.ui.components.UsbReceptionDialog
 import com.wadamski.ut61dconnect.ui.components.SavedMeasurementDialog
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -119,6 +120,7 @@ fun Ut61dScreen(
     var resetConfirmation by remember { mutableStateOf(false) }
     var showAlarm by rememberSaveable { mutableStateOf(false) }
     var showAlarmJournal by rememberSaveable { mutableStateOf(false) }
+    var showUsbReception by rememberSaveable { mutableStateOf(false) }
     var showComparison by rememberSaveable { mutableStateOf(false) }
     var showProfiles by rememberSaveable { mutableStateOf(false) }
     var showTests by rememberSaveable { mutableStateOf(false) }
@@ -457,7 +459,8 @@ fun Ut61dScreen(
                         2 -> RawConsoleSection(
                             logs = uiState.logs,
                             rawHex = uiState.rawHexLogs,
-                            onClearLogs = { viewModel.clearLogs() }
+                            onClearLogs = { viewModel.clearLogs() },
+                            onReception = { showUsbReception = true }
                         )
                         3 -> SavedMeasurementsView(
                             records = uiState.savedRecords,
@@ -473,6 +476,11 @@ fun Ut61dScreen(
         }
     }
 
+    if (showUsbReception && advancedMode) {
+        UsbReceptionDialog(uiState.reception, uiState.isConnected, uiState.lastUsbTarget,
+            canRetry = !uiState.isConnected && !uiState.backgroundStarting && !uiState.backgroundRecording && !uiState.recorder.active,
+            onRetry = viewModel::reconnectLastUsb, onDismiss = { showUsbReception = false })
+    }
     if (showComparison && advancedMode) {
         SessionComparisonDialog(uiState.savedRecords, viewModel::loadRecordForComparison,
             onDismiss = { showComparison = false })
@@ -818,7 +826,8 @@ private fun HistoryListSection(
 private fun RawConsoleSection(
     logs: List<String>,
     rawHex: List<String>,
-    onClearLogs: () -> Unit
+    onClearLogs: () -> Unit,
+    onReception: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -826,10 +835,8 @@ private fun RawConsoleSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Konsola diagnostyczna USB:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = onClearLogs) {
-                Text("Wyczyść logi", fontSize = 10.sp)
-            }
+            OutlinedButton(onClick = onReception) { Text("Jakość USB", fontSize = 11.sp) }
+            OutlinedButton(onClick = onClearLogs) { Text("Wyczyść logi", fontSize = 10.sp) }
         }
 
         Spacer(modifier = Modifier.height(4.dp))

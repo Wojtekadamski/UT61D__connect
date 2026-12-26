@@ -15,6 +15,8 @@ import android.media.ToneGenerator
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
+import com.wadamski.ut61dconnect.model.UsbReception
+import com.wadamski.ut61dconnect.model.UsbReconnectTarget
 import com.wadamski.ut61dconnect.model.AlarmRule
 import com.wadamski.ut61dconnect.model.AlarmTracker
 import com.wadamski.ut61dconnect.model.AlarmEvent
@@ -74,6 +76,8 @@ import kotlinx.coroutines.isActive
 
 data class Ut61dUiState(
     val deviceList: List<UsbDeviceItem> = emptyList(),
+    val reception: UsbReception = UsbReception(),
+    val lastUsbTarget: UsbReconnectTarget? = null,
     val selectedDeviceName: String? = null,
     val isConnected: Boolean = false,
     val baudRate: Int = 9600,
@@ -193,6 +197,21 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
+            usbSerialManager.reception.collect { reception ->
+                _uiState.update { it.copy(reception = reception) }
+            }
+        }
+        viewModelScope.launch {
+            usbSerialManager.connectedDevice.collect { device ->
+                if (device != null) {
+                    val baud = _uiState.value.baudRate
+                    val target = usbSerialManager.reconnectTarget(device,baud)
+                    _uiState.update { it.copy(lastUsbTarget = target) }
+                }
+            }
+        }
+
+        viewModelScope.launch {
             usbSerialManager.readingsFlow.collect { reading ->
                 onNewReading(reading)
             }
@@ -247,6 +266,23 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isConnected) {
             connectSelectedDevice()
         }
+    }
+
+    fun reconnectLastUsb() {
+        val state = _uiState.value
+        val target = state.lastUsbTarget ?: return
+        if (state.isConnected || state.backgroundStarting || state.backgroundRecording || state.recorder.active) return
+        val device = usbSerialManager.reconnectCandidate(target)
+        if (device == null) {
+            scanDevices()
+            _uiState.update { it.copy(notice = "Nie odnaleziono poprzedniego adresu i uprawnień USB. Wybierz kabel ręcznie.") }
+            return
+        }
+        // Explicit retry never re-arms automation or resumes a completed recording.
+        disableAlarm()
+        cancelAutoCapture()
+        _uiState.update { it.copy(selectedDeviceName = device.deviceName, baudRate = target.baud) }
+        connectSelectedDevice(device.deviceName)
     }
 
     fun connectSelectedDevice(requestedName: String? = null) {

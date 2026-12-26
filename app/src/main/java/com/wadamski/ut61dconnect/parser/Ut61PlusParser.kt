@@ -1,12 +1,20 @@
 package com.wadamski.ut61dconnect.parser
 
 import com.wadamski.ut61dconnect.model.Ut61dReading
+import com.wadamski.ut61dconnect.model.ParserMetrics
 
 /** UT61+ wire protocol: AB CD | length | payload | big-endian additive checksum.
  * Unit/range map targets the 6000-count UT61D+, not the older ASCII UT61D.
  */
 class Ut61PlusParser {
     private val pending = ArrayList<Byte>()
+    private var valid = 0L
+    private var rejected = 0L
+    private var badChecksum = 0L
+    private var badLength = 0L
+    private var other = 0L
+    private var discarded = 0L
+    val metrics: ParserMetrics get() = ParserMetrics(valid,rejected,badChecksum,badLength,other,discarded)
 
     fun reset() = pending.clear()
 
@@ -16,6 +24,7 @@ class Ut61PlusParser {
         repeat(length) { pending.add(bytes[it]) }
         while (pending.size >= 2) {
             if (u(pending[0]) != 0xAB || u(pending[1]) != 0xCD) {
+                discarded++
                 pending.removeAt(0)
                 continue
             }
@@ -23,6 +32,7 @@ class Ut61PlusParser {
             val declared = u(pending[2])
             // Commands, ACK, name and measurement frames all have a checksum.
             if (declared < 3) {
+                badLength++; discarded++
                 pending.removeAt(0)
                 continue
             }
@@ -32,14 +42,18 @@ class Ut61PlusParser {
             val checksum = frame.take(total - 2).sumOf { u(it) } and 0xFFFF
             val received = (u(frame[total - 2]) shl 8) or u(frame[total - 1])
             if (checksum != received) {
+                badChecksum++; discarded++
                 pending.removeAt(0)
                 continue
             }
             pending.subList(0, total).clear()
-            if (declared == 0x10) decodeMeasurement(frame)?.let { readings.add(it) }
+            if (declared == 0x10) {
+                val decoded = decodeMeasurement(frame)
+                if (decoded != null) { valid++; readings.add(decoded) } else rejected++
+            } else other++
         }
         // A single trailing AB may start the next frame.
-        if (pending.size == 1 && u(pending[0]) != 0xAB) pending.clear()
+        if (pending.size == 1 && u(pending[0]) != 0xAB) { discarded++; pending.clear() }
         return readings
     }
 

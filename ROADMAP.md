@@ -73,8 +73,9 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Rejestracja długotrwała jako usługa pierwszoplanowa connectedDevice z widocznym powiadomieniem i kontrolą zakończenia; start ręczny, limit czasu, ten sam silnik USB
 - [x] Zapis przyrostowy/checkpointy, odzyskanie niepełnej sesji po błędzie, limity pamięci; trwały ID zapobiega duplikatom
 - [x] Weryfikacja CI i wydanie 2.0
-- [ ] Weryfikacja CI i wydanie 2.0.1
-- [ ] Kontrola utraconych ramek, przerw, stanu USB i bezpieczne ponowne połączenie
+- [x] Weryfikacja CI i wydanie 2.0.1
+- [ ] Weryfikacja CI i wydanie 2.0.2
+- [x] Kontrola jakości parsera, przerw, wieku próbki i stanu USB; ręczne ponowienie tego samego adresu oraz VID/PID i numeru seryjnego, jeśli dostępny (bez szacowania nieznanych utraconych ramek)
 - [ ] Test długotrwałej sesji, odłączenia, rotacji, restartu i niskiego poziomu pamięci
 
 ## 2.1 — Raportowanie i jakość danych

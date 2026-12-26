@@ -169,6 +169,8 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 
 **Rejestracja w tle (2.0.1):** w zaawansowanym rejestratorze zaznacz „Rejestruj również w tle (powiadomienie)” i rozpocznij rejestrację, gdy miernik jest podłączony. Zezwól na powiadomienia na Androidzie 13+. Usługa pierwszoplanowa typu connectedDevice używa tej samej sesji USB, utrzymuje CPU podczas zaplanowanej rejestracji, pozwala wygasić ekran i pokazuje postęp. W powiadomieniu wybierz „Zakończ i zapisz” lub wróć do aplikacji. Odłączenie USB kończy i zapisuje serię. Usługa nie wznawia się samoczynnie po wymuszeniu zatrzymania lub restarcie; odzyskiwane są utrwalone próbki. Ręczne włączenie pracy w tle nie zmienia zachowania rejestracji uruchamianej alarmem (pozostaje bez usługi w tle). Android i zarządzanie baterią producenta urządzenia mogą przerwać usługę; sprawdź zachowanie na swoim sprzęcie.
 
+**Jakość odbioru USB (2.0.2):** tryb zaawansowany → USB RAW → Jakość USB. Zobacz liczbę zapytań i błędów wysyłania, bajty UART, poprawne i odrzucone pomiary, sumy kontrolne, wiek próbki oraz obserwowane przerwy ≥5 s (z wyłączeniem pauzy). Protokół nie podaje numeracji próbek, więc nie wyliczamy rzekomej liczby utraconych ramek. Przycisk „Ponów połączenie” działa tylko dla poprzedniego adresu USB, VID/PID i numeru seryjnego, jeśli był dostępny, oraz zachowanych uprawnień. Gdy kabel otrzymał nowy adres, wybierz go ręcznie. Ponowienie nie uzbraja alarmu ani nie wznawia zakończonych rejestracji.
+
 Niezapisany bufor jest przechowywany w pamięci sesji. Zapisz serię przed zamknięciem aplikacji; odinstalowanie usuwa prywatne archiwum, dlatego ważne dane warto eksportować.
 
 ### Kontrolka ciągłości
