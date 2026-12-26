@@ -125,6 +125,12 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [x] CI i podpisana [publikacja 2.3.0-beta.2](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.2).
 - [ ] Próba interfejsu na telefonie/tablecie przed przeniesieniem do stabilnego kanału.
 
+## Wyższe tempo odpytywania (beta.3)
+
+- [x] Eksperymentalne 5/10 Hz, pomiar faktycznych zapytań i ramek/s, automatyczny backoff przy błędach lub braku odbioru.
+- [ ] CI i podpisane wydanie 2.3.0-beta.3.
+- [ ] Porównanie faktycznej reakcji miernika na zmianę niskiego napięcia przy 1–10 Hz; decyzja o przeniesieniu do stabilnego kanału dopiero po próbie fizycznej.
+
 ## Zasady
 
 - Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.

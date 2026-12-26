@@ -11,6 +11,46 @@ class PollRateBetaTest {
         assertEquals(PollRate.FAST,PollRate.fromStored("FAST"))
     }
 
+    @Test fun highRateOptionsAndClockAreBounded() {
+        assertEquals(200L,PollRate.TEST_5HZ.intervalMs)
+        assertEquals(100L,PollRate.TEST_10HZ.intervalMs)
+        assertEquals(PollRate.TEST_10HZ,PollRate.fromStored("TEST_10HZ"))
+        val clock = PollClock()
+        clock.attempted(1000)
+        assertFalse(clock.due(1099,100))
+        assertTrue(clock.due(1100,100))
+        clock.attempted(1250)
+        assertFalse(clock.due(1251,100))
+    }
+
+    @Test fun highRateBackoffOnlySlowsAndRecovers() {
+        val guard = PollBackoff()
+        assertEquals(100L,guard.interval(100,0))
+        guard.sent(false)
+        assertEquals(500L,guard.interval(100,100))
+        guard.sent(false); guard.sent(false)
+        assertEquals(1000L,guard.interval(200,100))
+        assertEquals(333L,guard.interval(333,100))
+        guard.sent(true)
+        assertEquals(200L,guard.interval(200,0))
+        assertEquals(500L,guard.interval(100,5000))
+        assertEquals(1000L,guard.interval(200,10000))
+        guard.reset()
+        assertEquals(100L,guard.interval(100,0))
+    }
+
+    @Test fun rollingRequestRateUsesSuccessfulSendsOnly() {
+        val tracker = ReceptionTracker(0)
+        for (i in 0..49) tracker.poll(true,100L*i)
+        tracker.poll(false,4999)
+        val snapshot = tracker.snapshot(5000,ParserMetrics())
+        assertEquals(9.8,snapshot.observedRequestsPerSecond!!,1e-9)
+        assertEquals(50L,snapshot.requestsOk)
+        assertEquals(1L,snapshot.requestsFailed)
+        tracker.setPaused(true,5000)
+        assertNull(tracker.snapshot(6000,ParserMetrics()).observedRequestsPerSecond)
+    }
+
     @Test fun changingCadenceDoesNotCatchUpInBursts() {
         val clock = PollClock()
         assertTrue(clock.due(0,333))

@@ -12,6 +12,7 @@ import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.model.UsbReception
 import com.wadamski.ut61dconnect.model.PollRate
 import com.wadamski.ut61dconnect.model.PollClock
+import com.wadamski.ut61dconnect.model.PollBackoff
 import com.wadamski.ut61dconnect.model.ReceptionTracker
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
 import com.wadamski.ut61dconnect.model.UsbDiagnosticDescriptor
@@ -220,8 +221,13 @@ class UsbSerialManager(context: Context) {
         var lastPublish = 0L
         val command = protocol.pollRequest()
         val pollClock = PollClock()
-        fun interval() = if (protocol.id == MeterProtocols.DEFAULT_ID) pollRate.intervalMs else protocol.pollIntervalMs
+        val backoff = PollBackoff()
+        fun requestedInterval() = if (protocol.id == MeterProtocols.DEFAULT_ID) pollRate.intervalMs else protocol.pollIntervalMs
         var lastValid = SystemClock.elapsedRealtime()
+        fun interval(now: Long) = if (protocol.id == MeterProtocols.DEFAULT_ID)
+            backoff.interval(requestedInterval(),(now-lastValid).coerceAtLeast(0L)) else requestedInterval()
+        fun snapshot(now: Long) = tracker.snapshot(now,parser.metrics).copy(
+            requestedIntervalMs = requestedInterval(),effectiveIntervalMs = interval(now))
         var lastWarning = lastValid
         var wasPaused = false
         while (scope.isActive && isCurrent(token)) {
@@ -234,16 +240,20 @@ class UsbSerialManager(context: Context) {
                 lastValid = now
                 lastWarning = now
                 pollClock.reset()
+                backoff.reset()
                 wasPaused = pausedNow
             }
-            val intervalMs = interval()
+            val intervalMs = interval(now)
             if (!pausedNow && command != null && pollClock.due(now,intervalMs)) {
                 pollClock.attempted(now)
                 val sent = try { transport.send(command) } catch (e: Exception) {
-                    tracker.poll(false); publishReception(token,tracker.snapshot(now,parser.metrics)); throw e
+                    val afterSend = SystemClock.elapsedRealtime()
+                    tracker.poll(false,afterSend); backoff.sent(false); publishReception(token,snapshot(afterSend)); throw e
                 }
-                tracker.poll(sent)
-                if (!sent) pollClock.failed(SystemClock.elapsedRealtime())
+                val afterSend = SystemClock.elapsedRealtime()
+                tracker.poll(sent,afterSend)
+                backoff.sent(sent)
+                if (!sent) pollClock.failed(afterSend)
                 if (sent) {
                     _rawHexFlow.emit("UART TX: ${command.hex()}")
                 } else {
@@ -251,7 +261,7 @@ class UsbSerialManager(context: Context) {
                 }
             }
             val waitMs = if (pausedNow || command == null) 200 else
-                pollClock.remaining(SystemClock.elapsedRealtime(),interval()).coerceIn(1L,200L).toInt()
+                SystemClock.elapsedRealtime().let { pollClock.remaining(it,interval(it)) }.coerceIn(1L,200L).toInt()
             val payload = transport.receive(waitMs)
             if (!isCurrent(token)) break
             if (payload != null && payload.isNotEmpty()) {
@@ -269,12 +279,12 @@ class UsbSerialManager(context: Context) {
             // immediately. Avoid spinning at full CPU in that case.
             if (payload == null || payload.isEmpty()) {
                 val wait = if (pausedNow || command == null) 20L else
-                    pollClock.remaining(SystemClock.elapsedRealtime(),interval()).coerceAtMost(20L)
+                    SystemClock.elapsedRealtime().let { pollClock.remaining(it,interval(it)) }.coerceAtMost(20L)
                 if (wait > 0) delay(wait)
             }
             val after = SystemClock.elapsedRealtime()
             if (after-lastPublish >= 500L || (payload != null && payload.isNotEmpty())) {
-                publishReception(token,tracker.snapshot(after,parser.metrics).copy(requestedIntervalMs = interval())); lastPublish = after
+                publishReception(token,snapshot(after)); lastPublish = after
             }
             if (!measurementsPaused && after - lastValid >= WARNING_INTERVAL_MS && after - lastWarning >= WARNING_INTERVAL_MS) {
                 log("USB otwarte, brak poprawnych ramek pomiarowych. Sprawdź symbol USB i kabel optyczny miernika.")

@@ -31,6 +31,8 @@ object UsbDiagnosticExport {
                 put("lastAgeMs",reception.lastAgeMs ?: JSONObject.NULL); put("gapCount",reception.gapCount)
                 put("longestGapMs",reception.longestGapMs); put("paused",reception.paused)
                 put("requestedIntervalMs",reception.requestedIntervalMs)
+                put("effectiveIntervalMs",reception.effectiveIntervalMs)
+                put("observedRequestsPerSecond",reception.observedRequestsPerSecond ?: JSONObject.NULL)
                 put("observedFramesPerSecond",reception.observedFramesPerSecond ?: JSONObject.NULL)
                 put("lastError",reception.lastError?.let(::sanitize) ?: JSONObject.NULL)
                 put("parser",JSONObject().apply {

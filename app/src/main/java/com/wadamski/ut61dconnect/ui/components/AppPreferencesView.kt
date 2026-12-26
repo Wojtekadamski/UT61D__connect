@@ -128,7 +128,7 @@ fun AppSettingsDialog(
                                 SettingChoice(rate.label, preferences.pollRate == rate) { onChange(preferences.copy(pollRate = rate)) }
                             }
                         }
-                        Text("1 Hz jest trybem sprawdzonym. 2/3 Hz to próba szybszego odczytu, nie gwarancja nowych pomiarów. Rzeczywiste tempo znajdziesz w Jakości USB.", style = MaterialTheme.typography.bodySmall)
+                        Text("1 Hz jest trybem sprawdzonym. 2/3/5/10 Hz to próby szybszego odczytu, nie gwarancja nowych pomiarów. 5/10 Hz zwalnia automatycznie przy błędach lub braku ramek. Rzeczywiste tempo: Więcej → Jakość USB.", style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                     }
                     Text("Motyw", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

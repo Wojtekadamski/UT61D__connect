@@ -22,7 +22,9 @@ data class UsbReception(
     val paused: Boolean = false,
     val lastError: String? = null,
     val requestedIntervalMs: Long = 1000,
-    val observedFramesPerSecond: Double? = null
+    val observedFramesPerSecond: Double? = null,
+    val effectiveIntervalMs: Long = 1000,
+    val observedRequestsPerSecond: Double? = null
 )
 
 /** Observations only: no sequence numbers exist in this protocol, so gap count
@@ -38,9 +40,18 @@ class ReceptionTracker(private val startedMs: Long, private val gapThresholdMs: 
     private var longest = 0L
     private var paused = false
     private val recent = ArrayDeque<Long>()
+    private val recentRequests = ArrayDeque<Long>()
     private var observationStart = startedMs
 
-    fun poll(sent: Boolean) { if (sent) ok++ else failed++ }
+    fun poll(sent: Boolean, nowMs: Long? = null) {
+        if (sent) {
+            ok++
+            if (!paused && nowMs != null) {
+                recentRequests.addLast(nowMs)
+                prune(nowMs)
+            }
+        } else failed++
+    }
     fun payload(count: Int) { require(count >= 0); bytes += count }
 
     fun setPaused(value: Boolean, nowMs: Long = startedMs) {
@@ -49,6 +60,7 @@ class ReceptionTracker(private val startedMs: Long, private val gapThresholdMs: 
             last = null
             gapOpen = false
             recent.clear()
+            recentRequests.clear()
             observationStart = nowMs
         }
     }
@@ -71,14 +83,19 @@ class ReceptionTracker(private val startedMs: Long, private val gapThresholdMs: 
         gapOpen = false
     }
 
-    private fun prune(nowMs: Long) { while (recent.firstOrNull()?.let { nowMs-it >= 5000L } == true) recent.removeFirst() }
+    private fun prune(nowMs: Long) {
+        while (recent.firstOrNull()?.let { nowMs-it >= 5000L } == true) recent.removeFirst()
+        while (recentRequests.firstOrNull()?.let { nowMs-it >= 5000L } == true) recentRequests.removeFirst()
+    }
 
     fun snapshot(nowMs: Long, parser: ParserMetrics): UsbReception {
         observeGap(nowMs)
         prune(nowMs)
-        val observed = if (!paused && nowMs-observationStart >= 5000L) recent.size/5.0 else null
+        val ready = !paused && nowMs-observationStart >= 5000L
+        val observed = if (ready) recent.size/5.0 else null
+        val requests = if (ready) recentRequests.size/5.0 else null
         return UsbReception((nowMs-startedMs).coerceAtLeast(0L),ok,failed,bytes,delivered,parser,
-            last?.let { (nowMs-it).coerceAtLeast(0L) },gapCount,longest,paused, observedFramesPerSecond = observed)
+            last?.let { (nowMs-it).coerceAtLeast(0L) },gapCount,longest,paused, observedFramesPerSecond = observed, observedRequestsPerSecond = requests)
     }
 }
 

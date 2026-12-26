@@ -11,8 +11,8 @@ android {
         applicationId = "com.wadamski.ut61dconnect"
         minSdk = 24
         targetSdk = 36
-        versionCode = 25
-        versionName = "2.3.0-beta.2"
+        versionCode = 26
+        versionName = "2.3.0-beta.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
