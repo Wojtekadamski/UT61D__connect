@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -47,12 +48,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -60,6 +64,7 @@ import com.wadamski.ut61dconnect.usb.UsbSerialManager
 import com.wadamski.ut61dconnect.model.UsbDeviceItem
 import com.wadamski.ut61dconnect.model.Ut61dReading
 import com.wadamski.ut61dconnect.ui.components.MultimeterDisplay
+import com.wadamski.ut61dconnect.ui.components.MeasurementChartView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,7 +79,13 @@ fun Ut61dScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var frozenChart by remember { mutableStateOf<List<Ut61dReading>?>(null) }
+    var chartExpanded by rememberSaveable { mutableStateOf(false) }
+    val chartReadings = frozenChart ?: uiState.readingHistory
+    val toggleChartPause: () -> Unit = {
+        frozenChart = if (frozenChart == null) uiState.readingHistory.toList() else null
+    }
     var baudDropdownExpanded by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
@@ -136,6 +147,9 @@ fun Ut61dScreen(
                         )
                     }
                 },
+                actions = {
+                    TextButton(onClick = { chartExpanded = true }) { Text("Wykres") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
@@ -181,7 +195,7 @@ fun Ut61dScreen(
                     }
                 },
                 onDisconnectClick = { viewModel.disconnect() },
-                onClearStatsClick = { viewModel.clearStats() }
+                onClearStatsClick = { frozenChart = null; viewModel.clearStats() }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -208,12 +222,17 @@ fun Ut61dScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Historia pomiarów (${uiState.readingHistory.size})") }
+                    text = { Text("Historia (${uiState.readingHistory.size})") }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Konsola USB RAW (${uiState.rawHexLogs.size})") }
+                    text = { Text("Wykres") }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    text = { Text("USB RAW (${uiState.rawHexLogs.size})") }
                 )
             }
 
@@ -221,12 +240,40 @@ fun Ut61dScreen(
 
             when (selectedTab) {
                 0 -> HistoryListSection(history = uiState.readingHistory)
-                1 -> RawConsoleSection(
+                1 -> MeasurementChartView(
+                    readings = chartReadings,
+                    paused = frozenChart != null,
+                    isConnected = uiState.isConnected,
+                    hasLiveReading = uiState.latestReading != null,
+                    expanded = false,
+                    onTogglePause = toggleChartPause,
+                    onToggleExpand = { chartExpanded = true },
+                    modifier = Modifier.fillMaxSize()
+                )
+                2 -> RawConsoleSection(
                     logs = uiState.logs,
                     rawHex = uiState.rawHexLogs,
                     onClearLogs = { viewModel.clearLogs() }
                 )
             }
+        }
+    }
+
+    if (chartExpanded) {
+        Dialog(
+            onDismissRequest = { chartExpanded = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            MeasurementChartView(
+                readings = chartReadings,
+                paused = frozenChart != null,
+                isConnected = uiState.isConnected,
+                hasLiveReading = uiState.latestReading != null,
+                expanded = true,
+                onTogglePause = toggleChartPause,
+                onToggleExpand = { chartExpanded = false },
+                modifier = Modifier.fillMaxSize().padding(8.dp)
+            )
         }
     }
 }

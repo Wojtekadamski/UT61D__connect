@@ -38,6 +38,17 @@ jednak transport HID CP2110 i starszy HID CH9325 nie są tu zaimplementowane.
    Jeżeli brak danych, sprawdź symbol USB i pozycję kabla. Zapisz ekran logów
    oraz porównaj wskazanie aplikacji z wyświetlaczem miernika.
 
+## Wykres pomiarów
+
+- Wybierz zakładkę **Wykres**, aby obserwować do 100 ostatnich ramek z pomiaru.
+- Przycisk **Wykres** w górnym pasku lub **Pełny ekran** otwiera duży wykres.
+- **Wstrzymaj** zatrzymuje widok, nie przerywając odczytu USB. **Wznów**
+  pokazuje najnowsze pomiary.
+- Oś X pokazuje czas, oś Y wartość w jednostce miernika; skala dostosowuje
+  się automatycznie. Zmiana trybu lub jednostki rozpoczyna nową serię.
+  OL oraz dłuższe przerwy w danych pozostawiają przerwę w linii.
+- **Reset** czyści historię i wykres.
+
 ## Protokół i testy
 
 - CH9329: 64-bajtowy raport na magistrali USB, pierwszy bajt to liczba bajtów UART.
