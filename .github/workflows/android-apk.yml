@@ -78,6 +78,7 @@ jobs:
             --ks-pass env:ANDROID_RELEASE_PASSWORD --key-pass env:ANDROID_RELEASE_PASSWORD \
             --out dist/UT61D-Connect.apk app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Verify signature, version and launcher icons
+        shell: bash
         run: |
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs dist/UT61D-Connect.apk | tee "$RUNNER_TEMP/signature.txt"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging dist/UT61D-Connect.apk | tee "$RUNNER_TEMP/badging.txt"

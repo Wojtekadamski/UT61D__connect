@@ -15,10 +15,15 @@ assert package[1] == "com.wadamski.ut61dconnect", "Unexpected package"
 code, version = int(package[2]), package[3]
 assert 0 < code <= 2**31 - 1
 assert re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", version)
-signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F:]+)",
-                     signature.read_text(), re.MULTILINE)
-assert len(signers) == 1, "Expected exactly one signer"
-signer = signers[0].replace(":", "").lower()
+report = signature.read_text()
+assert re.search(r"^Number of signers:\s*1\s*$", report, re.MULTILINE), "Expected exactly one signer"
+# Build Tools 37+ reports 'V3.0 Signer:' instead of 'Signer #1'.
+signers = re.findall(
+    r"^(?:Signer #\d+|V\d+(?:\.\d+)? Signer:) certificate SHA-256 digest:\s*([0-9a-fA-F:]+)",
+    report, re.MULTILINE)
+fingerprints = {value.replace(":", "").lower() for value in signers}
+assert len(fingerprints) == 1, "Expected exactly one signing certificate"
+signer = fingerprints.pop()
 assert re.fullmatch(r"[0-9a-f]{64}", signer)
 size = apk.stat().st_size
 assert 0 < size <= 100 * 1024 * 1024
