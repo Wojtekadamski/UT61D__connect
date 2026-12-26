@@ -74,15 +74,17 @@ Cel: mobilne narzędzie laboratoryjne do pomiarów, rejestracji, analizy i dokum
 - [x] Zapis przyrostowy/checkpointy, odzyskanie niepełnej sesji po błędzie, limity pamięci; trwały ID zapobiega duplikatom
 - [x] Weryfikacja CI i wydanie 2.0
 - [x] Weryfikacja CI i wydanie 2.0.1
-- [ ] Weryfikacja CI i wydanie 2.0.2
+- [x] Weryfikacja CI i wydanie 2.0.2
 - [x] Kontrola jakości parsera, przerw, wieku próbki i stanu USB; ręczne ponowienie tego samego adresu oraz VID/PID i numeru seryjnego, jeśli dostępny (bez szacowania nieznanych utraconych ramek)
 - [ ] Test długotrwałej sesji, odłączenia, rotacji, restartu i niskiego poziomu pamięci
 
 ## 2.1 — Raportowanie i jakość danych
 
-- [ ] Eksport raportu PDF: wykres, statystyki, notatki, parametry sesji
+- [x] Eksport raportu PDF wybranego segmentu: wykres, statystyki, notatki, parametry sesji, znaczniki, opcjonalne zdjęcie
+- [ ] Weryfikacja CI i wydanie 2.1
+- [ ] Próba otwarcia raportu PDF na fizycznym urządzeniu
 - [x] Porównanie zgodnych przebiegów i statystyki obu serii (1.9.2)
-- [ ] Trend i statystyki zakresu w raporcie
+- [x] Statystyki i zmiana między końcami wybranego segmentu w raporcie
 - [ ] Ulepszony ekran diagnostyki z jakością odbioru i eksportem logów
 - [ ] Testy regresji, czytelność małych ekranów i aktualizacja dokumentacji
 

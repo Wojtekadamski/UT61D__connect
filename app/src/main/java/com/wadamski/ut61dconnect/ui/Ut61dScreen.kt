@@ -180,6 +180,20 @@ fun Ut61dScreen(
     }
     var pendingJsonId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCsvId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPdfId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPdfSegment by rememberSaveable { mutableIntStateOf(0) }
+    var pendingPdfPhoto by rememberSaveable { mutableStateOf(false) }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val id = pendingPdfId
+        pendingPdfId = null
+        if (uri != null && id != null) viewModel.exportPdf(id,pendingPdfSegment,pendingPdfPhoto,uri)
+    }
+    val exportPdf: (SavedMeasurementSummary,Int,Boolean) -> Unit = { record,segment,photo ->
+        pendingPdfId = record.id
+        pendingPdfSegment = segment
+        pendingPdfPhoto = photo
+        pdfLauncher.launch("UT61D_raport_${record.savedAt}_${segment+1}.pdf")
+    }
     var pendingPngId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPngSegment by rememberSaveable { mutableIntStateOf(0) }
 
@@ -560,6 +574,7 @@ fun Ut61dScreen(
     uiState.openedRecord?.let { record ->
         SavedMeasurementDialog(record, viewModel::closeRecord, exportCsv, exportPng, advancedMode = advancedMode,
             onUpdateDetails = { viewModel.updateSession(record.summary.id, it) }, onExportJson = exportJson,
+            onExportPdf = exportPdf,
             photoBusy = uiState.photoBusy,
             onSelectPhoto = { pendingPhotoId = record.summary.id; photoPicker.launch("image/*") },
             onRemovePhoto = { viewModel.deleteSessionPhoto(record.summary.id) },

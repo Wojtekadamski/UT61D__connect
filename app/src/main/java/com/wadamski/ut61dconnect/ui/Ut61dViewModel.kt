@@ -56,6 +56,8 @@ import java.util.UUID
 import com.wadamski.ut61dconnect.storage.MeasurementStore
 import com.wadamski.ut61dconnect.storage.SessionPhoto
 import com.wadamski.ut61dconnect.storage.MeasurementPng
+import com.wadamski.ut61dconnect.storage.MeasurementPdf
+import com.wadamski.ut61dconnect.model.MeasurementReport
 import com.wadamski.ut61dconnect.model.MeasurementChart
 import java.io.File
 import java.io.IOException
@@ -975,6 +977,26 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(notice = "Błąd eksportu CSV: ${e.message}") }
+            }
+        }
+    }
+
+    fun exportPdf(id: String, segmentIndex: Int, includePhoto: Boolean, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val record = measurementStore.load(id)
+                    val report = MeasurementReport.from(record,segmentIndex)
+                    val photo = if (includePhoto) measurementStore.readPhoto(id) ?: throw IOException("Zdjęcie nie jest już dostępne.") else null
+                    val output = getApplication<Application>().contentResolver.openOutputStream(uri,"wt")
+                        ?: throw IOException("Nie można otworzyć pliku.")
+                    output.use { MeasurementPdf.write(report,photo,it) }
+                }
+                _uiState.update { it.copy(notice = "Zapisano raport PDF.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(notice = "Błąd raportu PDF: ${e.message}") }
             }
         }
     }

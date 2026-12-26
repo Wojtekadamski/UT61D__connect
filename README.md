@@ -171,6 +171,8 @@ Ustawienia są zapisywane lokalnie i mają skutek od razu. Przywracanie domyśln
 
 **Jakość odbioru USB (2.0.2):** tryb zaawansowany → USB RAW → Jakość USB. Zobacz liczbę zapytań i błędów wysyłania, bajty UART, poprawne i odrzucone pomiary, sumy kontrolne, wiek próbki oraz obserwowane przerwy ≥5 s (z wyłączeniem pauzy). Protokół nie podaje numeracji próbek, więc nie wyliczamy rzekomej liczby utraconych ramek. Przycisk „Ponów połączenie” działa tylko dla poprzedniego adresu USB, VID/PID i numeru seryjnego, jeśli był dostępny, oraz zachowanych uprawnień. Gdy kabel otrzymał nowy adres, wybierz go ręcznie. Ponowienie nie uzbraja alarmu ani nie wznawia zakończonych rejestracji.
 
+**Raport PDF (2.1):** w zaawansowanym archiwum otwórz zapis i wybierz „PDF”. Dla wielu segmentów wybierz właściwy segment strzałkami; raport obejmuje ten segment oraz metadane całego rekordu. Zawiera daty, projekt, nazwę, notatki, wykres, statystyki po przeliczeniu jednostek, zmianę i tempo między pierwszą i ostatnią ważną próbką, znaczniki oraz opcjonalne zdjęcie (zaznacz „Dołącz zdjęcie”). HOLD i nieliczbowe wartości są wyłączone ze statystyk; przerwy nie są interpolowane. PDF jest zapisywany przez systemowy wybór pliku i nie jest świadectwem wzorcowania. CSV i JSON nadal eksportują cały zapis.
+
 Niezapisany bufor jest przechowywany w pamięci sesji. Zapisz serię przed zamknięciem aplikacji; odinstalowanie usuwa prywatne archiwum, dlatego ważne dane warto eksportować.
 
 ### Kontrolka ciągłości

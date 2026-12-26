@@ -153,12 +153,14 @@ fun SavedMeasurementDialog(
     advancedMode: Boolean = true,
     onUpdateDetails: (SessionDetails) -> Unit = {},
     onExportJson: (SavedMeasurementSummary) -> Unit = {},
+    onExportPdf: (SavedMeasurementSummary, Int, Boolean) -> Unit = { _,_,_ -> },
     photoBusy: Boolean = false,
     onSelectPhoto: () -> Unit = {},
     onRemovePhoto: () -> Unit = {},
     onExportPhoto: () -> Unit = {},
     loadPhoto: suspend () -> Bitmap? = { null }
 ) {
+    var pdfDialog by remember(record.summary.id) { mutableStateOf(false) }
     var photoDialog by remember(record.summary.id) { mutableStateOf(false) }
     var editDetails by remember(record.summary.id) { mutableStateOf(false) }
     var markerTime by remember(record.summary.id) { mutableStateOf<Long?>(null) }
@@ -184,6 +186,10 @@ fun SavedMeasurementDialog(
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                         TextButton(onClick = { editDetails = true }) { Text("Opis / znaczniki") }
                         TextButton(onClick = { onExportJson(record.summary) }) { Text("JSON") }
+                        TextButton(onClick = {
+                            if (record.summary.photoRevision != null || segments.size > 1) pdfDialog = true
+                            else onExportPdf(record.summary,selected,false)
+                        }) { Text("PDF") }
                         TextButton(onClick = { photoDialog = true }) { Text(if (record.summary.photoRevision != null) "Zdjęcie" else "+ Zdjęcie") }
                     }
                 }
@@ -219,6 +225,22 @@ fun SavedMeasurementDialog(
                 }
             }
         }
+    }
+    if (pdfDialog && advancedMode) {
+        var includePhoto by rememberSaveable { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { pdfDialog = false },title = { Text("Raport PDF") },
+            text = { Column {
+                Text("Raport obejmuje wybrany segment ${selected+1}/${segments.size}, opis sesji, statystyki i znaczniki. CSV i JSON zawierają cały zapis.")
+                if (record.summary.photoRevision != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(includePhoto,{ includePhoto = it })
+                    Text("Dołącz zdjęcie")
+                }
+            } },
+            confirmButton = { TextButton(onClick = {
+                onExportPdf(record.summary,selected,includePhoto && record.summary.photoRevision != null)
+                pdfDialog = false
+            }) { Text("Zapisz PDF") } },
+            dismissButton = { TextButton(onClick = { pdfDialog = false }) { Text("Anuluj") } })
     }
     if (photoDialog && advancedMode) {
         SessionPhotoDialog(record.summary, photoBusy, loadPhoto, onSelectPhoto, onRemovePhoto, onExportPhoto,
