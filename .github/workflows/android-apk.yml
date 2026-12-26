@@ -71,11 +71,9 @@ jobs:
           from zipfile import ZipFile
           with ZipFile("dist/UT61D-Connect.apk") as apk:
               names = set(apk.namelist())
-              for name in ("ic_launcher", "ic_launcher_round"):
-                  assert f"res/mipmap-anydpi-v26/{name}.xml" in names, name
+              for name in ("ut61d_launcher", "ut61d_launcher_round"):
                   for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
-                      assert f"res/mipmap-{density}-v4/{name}.webp" in names, (density, name)
-              assert "res/drawable-nodpi-v4/ic_launcher_art.webp" in names
+                      assert f"res/mipmap-{density}-v4/{name}.png" in names, (density, name)
           PY
       - uses: actions/upload-artifact@v4
         with:
