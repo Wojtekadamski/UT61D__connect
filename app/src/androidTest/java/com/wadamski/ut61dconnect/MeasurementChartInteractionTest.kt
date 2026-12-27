@@ -3,6 +3,7 @@ package com.wadamski.ut61dconnect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,10 +102,11 @@ class MeasurementChartInteractionTest {
         val readings = mutableStateOf((0..10).reversed().map {
             Ut61dReading(20.0,"20.0","°C",timestamp=1000L+it*1000L,measurementMode=0x0A)
         })
+        val scroll = ScrollState(0)
         compose.setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxWidth().height(500.dp)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                         Spacer(Modifier.height(480.dp))
                         MeasurementChartView(readings=readings.value,paused=false,isConnected=true,hasLiveReading=true,
                             expanded=false,onTogglePause={},onToggleExpand={},modifier=Modifier.fillMaxWidth(),
@@ -113,13 +115,27 @@ class MeasurementChartInteractionTest {
                 }
             }
         }
-        fun textOf(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
-        compose.onNodeWithText("Kursory").performScrollTo().performClick()
+        fun showPlot() {
+            // The new controls appear BELOW the chip after it is enabled. Scroll the
+            // surrounding dashboard to bring the real plot and readouts into the viewport.
+            compose.runOnIdle { scroll.dispatchRawDelta(scroll.maxValue.toFloat()) }
+            compose.waitForIdle()
+        }
+        fun textOf(tag: String): String {
+            val node = compose.onNodeWithTag(tag, useUnmergedTree = true)
+            return try { node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text } }
+            catch (e: AssertionError) { throw AssertionError("$tag missing after scrolling: ${compose.onRoot(useUnmergedTree = true).printToString(10)}",e) }
+        }
+        compose.onNodeWithText("Kursory").performScrollTo().performTouchInput { click() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Kursory").assertIsSelected()
+        showPlot()
         val before = textOf("chart_cursor_values")
         compose.onNodeWithTag("measurement_chart_canvas").performScrollTo().performTouchInput {
             click(Offset(width*0.48f,height*0.65f))
         }
         compose.waitForIdle()
+        showPlot()
         val afterA = textOf("chart_cursor_values")
         assertNotEquals(before,afterA) // time changes even though every value is identical
         assertTrue(textOf("chart_touch_count").endsWith("1"))
@@ -132,6 +148,7 @@ class MeasurementChartInteractionTest {
             up()
         }
         compose.waitForIdle()
+        showPlot()
         val afterB = textOf("chart_cursor_values")
         assertNotEquals(afterA,afterB)
         assertEquals(afterA.substringBefore(" • B:"),afterB.substringBefore(" • B:"))
