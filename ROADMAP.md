@@ -147,7 +147,8 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 
 - [x] Rozdzielone gesty kursorów i zoomu, wybór A/B, strzałki punktów, widoczny zakres czasu i granice zoomu.
 - [x] Zamrożenie analizowanego wykresu niezależnie od odbioru USB; przełącznik trybu zaawansowanego u góry.
-- [ ] CI i podpisane wydanie 2.3.0-beta.6; próba sterowania dotykiem na fizycznym urządzeniu.
+- [x] CI i podpisane [wydanie 2.3.0-beta.6](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.6).
+- [ ] Próba sterowania dotykiem na fizycznym urządzeniu.
 
 ## Zasady
 
