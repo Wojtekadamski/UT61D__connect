@@ -138,6 +138,11 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [ ] CI i podpisane wydanie 2.3.0-beta.4.
 - [ ] Porównanie rzeczywistej liczby ramek/s z 10 Hz.
 
+## Widoczny reset (beta.5)
+
+- [x] Przywrócony przycisk Reset pomiarów przy statystykach, z potwierdzeniem utraty niezapisanej serii.
+- [ ] CI i podpisane wydanie 2.3.0-beta.5.
+
 ## Zasady
 
 - Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.

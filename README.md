@@ -265,3 +265,7 @@ W becie wybierz tryb zaawansowany → Więcej → Ustawienia → Częstotliwoś�
 ## Próba ~15 i 20 Hz (2.3.0-beta.4)
 
 Beta.4 dodaje ~15 Hz (67 ms) i 20 Hz (50 ms). Przy tych ustawieniach po wysłaniu zapytania aplikacja dodatkowo oczekuje na kolejną poprawną ramkę lub maks. 250 ms, a timeout spowalnia odpytywanie. Nie dopasowuje odpowiedzi do zapytań, ponieważ protokół nie podaje identyfikatorów. W Jakości USB widać licznik przekroczeń oczekiwania. Porównaj faktyczne ramki/s z 10 Hz; szybsze zapytania nie muszą zwiększyć liczby pomiarów. Domyślne 1 Hz i stabilny kanał pozostają bez zmian.
+
+## Reset pomiarów (2.3.0-beta.5)
+
+Przycisk „Reset pomiarów” jest ponownie widoczny na głównym ekranie, przy statystykach. Czyści bieżący ręczny bufor, wykres, historię i statystyki; zapisy w archiwum pozostają bez zmian, a aktywna rejestracja automatyczna trwa nadal. Jeśli są niezapisane próbki w buforze, pojawi się potwierdzenie. Reset nie przerywa połączenia USB.

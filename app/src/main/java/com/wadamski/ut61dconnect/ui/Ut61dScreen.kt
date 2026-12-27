@@ -420,7 +420,11 @@ fun Ut61dScreen(
                     max = uiState.maxReading,
                     avg = uiState.avgReading,
                     packets = uiState.totalPackets,
-                    unit = uiState.readingHistory.firstOrNull()?.unit ?: uiState.latestReading?.unit ?: ""
+                    unit = uiState.readingHistory.firstOrNull()?.unit ?: uiState.latestReading?.unit ?: "",
+                    onReset = {
+                        if (uiState.captureCount > 0) resetConfirmation = true
+                        else { frozenChart = null; viewModel.clearStats() }
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -474,10 +478,7 @@ fun Ut61dScreen(
             add(DashboardSection("Pomiary i wykres",listOf(
                 DashboardAction("Historia bieżąca","Lista ostatnich odczytów z godziną i jednostką.") { showHistory = true },
                 DashboardAction("Pełny ekran wykresu","Większy wykres, wygodne przewijanie i powiększanie.") { chartExpanded = true },
-                DashboardAction("Duży wyświetlacz","Pokaż bieżący odczyt w dużym rozmiarze.") { showLargeDisplay = true },
-                DashboardAction("Nowa seria (reset)","Wyczyść bufor i statystyki. Zapisane pomiary pozostaną.") {
-                    if (uiState.captureCount > 0) resetConfirmation = true else { frozenChart = null; viewModel.clearStats() }
-                }
+                DashboardAction("Duży wyświetlacz","Pokaż bieżący odczyt w dużym rozmiarze.") { showLargeDisplay = true }
             )))
             val actions = buildList {
                 if (advancedMode || uiState.recorder.active || uiState.recorder.pending || uiState.backgroundStarting)
@@ -602,8 +603,8 @@ fun Ut61dScreen(
     if (resetConfirmation) {
         AlertDialog(
             onDismissRequest = { resetConfirmation = false },
-            title = { Text("Rozpocząć nową serię?") },
-            text = { Text("Reset wyczyści bufor bieżących ${uiState.captureCount} pomiarów. Zapisy w archiwum pozostaną. Jeśli chcesz zachować pomiary, najpierw użyj Zapisz serię.") },
+            title = { Text("Reset pomiarów?") },
+            text = { Text("Reset wyczyści bufor bieżących ${uiState.captureCount} pomiarów, wykres i statystyki. Archiwum pozostanie bez zmian. Aktywna rejestracja automatyczna nie zostanie zatrzymana. Jeśli chcesz zachować bufor, najpierw użyj Zapisz serię.") },
             confirmButton = { TextButton(onClick = {
                 resetConfirmation = false
                 frozenChart = null
@@ -777,7 +778,8 @@ private fun StatisticsCard(
     max: Double?,
     avg: Double?,
     packets: Long,
-    unit: String
+    unit: String,
+    onReset: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -792,6 +794,10 @@ private fun StatisticsCard(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
             val perRow = if (maxWidth.value < 360f * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 4
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                    Text("Statystyki",fontWeight = FontWeight.SemiBold,modifier = Modifier.weight(1f))
+                    TextButton(onClick = onReset) { Text("Reset pomiarów") }
+                }
                 values.chunked(perRow).forEach { row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         row.forEach { (label,value) -> StatItem(label,value,Modifier.weight(1f)) }
