@@ -13,6 +13,7 @@ import com.wadamski.ut61dconnect.model.UsbReception
 import com.wadamski.ut61dconnect.model.PollRate
 import com.wadamski.ut61dconnect.model.PollClock
 import com.wadamski.ut61dconnect.model.PollBackoff
+import com.wadamski.ut61dconnect.model.FastPollGate
 import com.wadamski.ut61dconnect.model.ReceptionTracker
 import com.wadamski.ut61dconnect.model.UsbReconnectTarget
 import com.wadamski.ut61dconnect.model.UsbDiagnosticDescriptor
@@ -222,14 +223,19 @@ class UsbSerialManager(context: Context) {
         val command = protocol.pollRequest()
         val pollClock = PollClock()
         val backoff = PollBackoff()
+        val fastGate = FastPollGate()
         fun requestedInterval() = if (protocol.id == MeterProtocols.DEFAULT_ID) pollRate.intervalMs else protocol.pollIntervalMs
         var lastValid = SystemClock.elapsedRealtime()
         fun interval(now: Long) = if (protocol.id == MeterProtocols.DEFAULT_ID)
             backoff.interval(requestedInterval(),(now-lastValid).coerceAtLeast(0L)) else requestedInterval()
+        fun gateEnabled() = protocol.id == MeterProtocols.DEFAULT_ID && requestedInterval() < 100L
+        fun nextWait(now: Long) = maxOf(pollClock.remaining(now,interval(now)),if(gateEnabled()) fastGate.remaining(now) else 0L)
         fun snapshot(now: Long) = tracker.snapshot(now,parser.metrics).copy(
-            requestedIntervalMs = requestedInterval(),effectiveIntervalMs = interval(now))
+            requestedIntervalMs = requestedInterval(),effectiveIntervalMs = interval(now),
+            fastGateEnabled = gateEnabled(),waitingForFrame = gateEnabled() && fastGate.waiting)
         var lastWarning = lastValid
         var wasPaused = false
+        var wasGateEnabled = false
         while (scope.isActive && isCurrent(token)) {
             if (usbManager.deviceList[device.deviceName] == null) throw IOException("Kabel odłączony.")
             val now = SystemClock.elapsedRealtime()
@@ -241,10 +247,22 @@ class UsbSerialManager(context: Context) {
                 lastWarning = now
                 pollClock.reset()
                 backoff.reset()
+                fastGate.reset()
                 wasPaused = pausedNow
             }
+            val gated = gateEnabled()
+            if (gated != wasGateEnabled) {
+                fastGate.reset()
+                backoff.resetFrameWait()
+                wasGateEnabled = gated
+            }
+            if (!pausedNow && gated && fastGate.expire(now)) {
+                tracker.frameWaitExpired()
+                backoff.frameWaitExpired()
+                pollClock.failed(now)
+            }
             val intervalMs = interval(now)
-            if (!pausedNow && command != null && pollClock.due(now,intervalMs)) {
+            if (!pausedNow && command != null && pollClock.due(now,intervalMs) && (!gated || !fastGate.waiting)) {
                 pollClock.attempted(now)
                 val sent = try { transport.send(command) } catch (e: Exception) {
                     val afterSend = SystemClock.elapsedRealtime()
@@ -255,13 +273,14 @@ class UsbSerialManager(context: Context) {
                 backoff.sent(sent)
                 if (!sent) pollClock.failed(afterSend)
                 if (sent) {
+                    if (gated) fastGate.sent(afterSend)
                     _rawHexFlow.emit("UART TX: ${command.hex()}")
                 } else {
                     _rawHexFlow.emit("UART TX nieudany: ${command.hex()}")
                 }
             }
             val waitMs = if (pausedNow || command == null) 200 else
-                SystemClock.elapsedRealtime().let { pollClock.remaining(it,interval(it)) }.coerceIn(1L,200L).toInt()
+                SystemClock.elapsedRealtime().let { nextWait(it) }.coerceIn(1L,200L).toInt()
             val payload = transport.receive(waitMs)
             if (!isCurrent(token)) break
             if (payload != null && payload.isNotEmpty()) {
@@ -270,6 +289,7 @@ class UsbSerialManager(context: Context) {
                 for (reading in parser.feed(payload)) {
                     if (!isCurrent(token) || measurementsPaused || pausedNow) break
                     lastValid = SystemClock.elapsedRealtime()
+                    if (gated) { fastGate.validFrame(); backoff.validFrameSeen() }
                     tracker.delivered(lastValid)
                     _readingsFlow.emit(reading)
                     log("Pomiar: ${reading.formattedValue} ${reading.unit}")
@@ -279,7 +299,7 @@ class UsbSerialManager(context: Context) {
             // immediately. Avoid spinning at full CPU in that case.
             if (payload == null || payload.isEmpty()) {
                 val wait = if (pausedNow || command == null) 20L else
-                    SystemClock.elapsedRealtime().let { pollClock.remaining(it,interval(it)) }.coerceAtMost(20L)
+                    SystemClock.elapsedRealtime().let { nextWait(it) }.coerceAtMost(20L)
                 if (wait > 0) delay(wait)
             }
             val after = SystemClock.elapsedRealtime()

@@ -51,6 +51,44 @@ class PollRateBetaTest {
         assertNull(tracker.snapshot(6000,ParserMetrics()).observedRequestsPerSecond)
     }
 
+    @Test fun veryFastModesWaitForValidFrameOrBoundedTimeout() {
+        assertEquals(67L,PollRate.TEST_15HZ.intervalMs)
+        assertEquals(50L,PollRate.TEST_20HZ.intervalMs)
+        val gate = FastPollGate()
+        assertFalse(gate.waiting)
+        gate.sent(1000)
+        assertTrue(gate.waiting)
+        assertEquals(150L,gate.remaining(1100))
+        assertFalse(gate.expire(1249))
+        assertTrue(runCatching { gate.sent(1100) }.isFailure)
+        gate.validFrame()
+        assertFalse(gate.waiting)
+        gate.sent(1200)
+        assertTrue(gate.expire(1450))
+        assertFalse(gate.expire(1451))
+        assertFalse(gate.waiting)
+    }
+
+    @Test fun frameWaitTimeoutsBackOffIndependentlyOfSuccessfulWrites() {
+        val backoff = PollBackoff()
+        backoff.sent(true)
+        assertEquals(50L,backoff.interval(50,0))
+        backoff.frameWaitExpired()
+        backoff.sent(true)
+        assertEquals(500L,backoff.interval(50,0))
+        backoff.frameWaitExpired()
+        backoff.frameWaitExpired()
+        assertEquals(1000L,backoff.interval(67,100))
+        backoff.validFrameSeen()
+        assertEquals(67L,backoff.interval(67,0))
+        backoff.frameWaitExpired()
+        backoff.resetFrameWait()
+        assertEquals(100L,backoff.interval(100,0))
+        val tracker = ReceptionTracker(0)
+        tracker.frameWaitExpired()
+        assertEquals(1L,tracker.snapshot(999,ParserMetrics()).frameWaitTimeouts)
+    }
+
     @Test fun changingCadenceDoesNotCatchUpInBursts() {
         val clock = PollClock()
         assertTrue(clock.due(0,333))

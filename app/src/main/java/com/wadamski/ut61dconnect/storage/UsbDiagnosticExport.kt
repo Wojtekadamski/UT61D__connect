@@ -33,6 +33,8 @@ object UsbDiagnosticExport {
                 put("requestedIntervalMs",reception.requestedIntervalMs)
                 put("effectiveIntervalMs",reception.effectiveIntervalMs)
                 put("observedRequestsPerSecond",reception.observedRequestsPerSecond ?: JSONObject.NULL)
+                put("fastGateEnabled",reception.fastGateEnabled); put("waitingForFrame",reception.waitingForFrame)
+                put("frameWaitTimeouts",reception.frameWaitTimeouts)
                 put("observedFramesPerSecond",reception.observedFramesPerSecond ?: JSONObject.NULL)
                 put("lastError",reception.lastError?.let(::sanitize) ?: JSONObject.NULL)
                 put("parser",JSONObject().apply {

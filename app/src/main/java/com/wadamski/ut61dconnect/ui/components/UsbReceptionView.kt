@@ -53,6 +53,10 @@ fun UsbReceptionDialog(stats: UsbReception, connected: Boolean, last: UsbReconne
                     (stats.observedRequestsPerSecond?.let { String.format(Locale.getDefault(),"%.1f",it) } ?: "–"))
                 if (connected && !stats.paused) Text("Odebrane ramki/s (ostatnie 5 s): " +
                     (stats.observedFramesPerSecond?.let { String.format(Locale.getDefault(),"%.1f",it) } ?: "– (poczekaj 5 s)"))
+                if (stats.fastGateEnabled) {
+                    Text("Oczekiwanie na ramkę: " + if (stats.waitingForFrame && connected) "tak" else "nie")
+                    Text("Przekroczony czas oczekiwania (250 ms): ${stats.frameWaitTimeouts}")
+                }
                 Text("Tempo ramek nie potwierdza, że każda ramka zawiera nowy fizyczny pomiar.",style = MaterialTheme.typography.bodySmall)
                 if (connected && !stats.paused) Text("Wiek ostatniej próbki: " + (stats.lastAgeMs?.let(::seconds) ?: "–"))
                 Text("Obserwowane przerwy ≥5 s: ${stats.gapCount}")

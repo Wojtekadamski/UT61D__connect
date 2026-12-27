@@ -129,7 +129,14 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 
 - [x] Eksperymentalne 5/10 Hz, pomiar faktycznych zapytań i ramek/s, automatyczny backoff przy błędach lub braku odbioru.
 - [x] CI i podpisane [wydanie 2.3.0-beta.3](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.3).
-- [ ] Porównanie faktycznej reakcji miernika na zmianę niskiego napięcia przy 1–10 Hz; decyzja o przeniesieniu do stabilnego kanału dopiero po próbie fizycznej.
+- [x] Wstępna fizyczna próba transmisji 10 Hz; nie potwierdza tempa nowych pomiarów.
+- [ ] Porównanie reakcji miernika na zmianę niskiego napięcia przy różnym tempie; stabilny kanał dopiero po próbie fizycznej.
+
+## Wyższe tempo z kontrolą oczekiwania (beta.4)
+
+- [x] Eksperymentalne ~15 i 20 Hz z oczekiwaniem na kolejną poprawną ramkę lub 250 ms timeout; spowolnienie po timeout, statystyki.
+- [ ] CI i podpisane wydanie 2.3.0-beta.4.
+- [ ] Porównanie rzeczywistej liczby ramek/s z 10 Hz.
 
 ## Zasady
 

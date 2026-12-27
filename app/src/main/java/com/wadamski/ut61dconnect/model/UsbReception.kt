@@ -24,7 +24,10 @@ data class UsbReception(
     val requestedIntervalMs: Long = 1000,
     val observedFramesPerSecond: Double? = null,
     val effectiveIntervalMs: Long = 1000,
-    val observedRequestsPerSecond: Double? = null
+    val observedRequestsPerSecond: Double? = null,
+    val fastGateEnabled: Boolean = false,
+    val waitingForFrame: Boolean = false,
+    val frameWaitTimeouts: Long = 0
 )
 
 /** Observations only: no sequence numbers exist in this protocol, so gap count
@@ -42,6 +45,9 @@ class ReceptionTracker(private val startedMs: Long, private val gapThresholdMs: 
     private val recent = ArrayDeque<Long>()
     private val recentRequests = ArrayDeque<Long>()
     private var observationStart = startedMs
+    private var frameWaitTimeouts = 0L
+
+    fun frameWaitExpired() { frameWaitTimeouts++ }
 
     fun poll(sent: Boolean, nowMs: Long? = null) {
         if (sent) {
@@ -95,7 +101,7 @@ class ReceptionTracker(private val startedMs: Long, private val gapThresholdMs: 
         val observed = if (ready) recent.size/5.0 else null
         val requests = if (ready) recentRequests.size/5.0 else null
         return UsbReception((nowMs-startedMs).coerceAtLeast(0L),ok,failed,bytes,delivered,parser,
-            last?.let { (nowMs-it).coerceAtLeast(0L) },gapCount,longest,paused, observedFramesPerSecond = observed, observedRequestsPerSecond = requests)
+            last?.let { (nowMs-it).coerceAtLeast(0L) },gapCount,longest,paused, observedFramesPerSecond = observed, observedRequestsPerSecond = requests, frameWaitTimeouts = frameWaitTimeouts)
     }
 }
 

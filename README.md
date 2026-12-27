@@ -261,3 +261,7 @@ Na głównym pasku są tylko Wykres oraz Zapisane. Wykres domyślnie pokazuje bi
 ## Próba 5 i 10 Hz (2.3.0-beta.3)
 
 W becie wybierz tryb zaawansowany → Więcej → Ustawienia → Częstotliwość odpytywania • BETA. 5 Hz oznacza 200 ms, 10 Hz 100 ms między zapytaniami, nie gwarantowane nowe odczyty miernika. Instrukcja UT61+ podaje odświeżanie wyświetlacza 2–3 razy na sekundę. Więcej → Jakość USB pokazuje żądany oraz efektywny odstęp, liczbę poprawnie wysłanych zapytań/s i odebranych ramek/s w ostatnich 5 sekundach. Gdy wybrano 5/10 Hz, błędy wysyłania albo brak poprawnych ramek powodują tymczasowe spowolnienie do 500/1000 ms, aż odbiór wróci. Nie tworzymy sztucznych próbek. Przetestuj zmianę napięcia na bezpiecznym źródle niskonapięciowym i porównaj wykres; w razie błędów wróć do 1–3 Hz. Zapis każdej ramki nadal ma limit 20 000.
+
+## Próba ~15 i 20 Hz (2.3.0-beta.4)
+
+Beta.4 dodaje ~15 Hz (67 ms) i 20 Hz (50 ms). Przy tych ustawieniach po wysłaniu zapytania aplikacja dodatkowo oczekuje na kolejną poprawną ramkę lub maks. 250 ms, a timeout spowalnia odpytywanie. Nie dopasowuje odpowiedzi do zapytań, ponieważ protokół nie podaje identyfikatorów. W Jakości USB widać licznik przekroczeń oczekiwania. Porównaj faktyczne ramki/s z 10 Hz; szybsze zapytania nie muszą zwiększyć liczby pomiarów. Domyślne 1 Hz i stabilny kanał pozostają bez zmian.
