@@ -161,7 +161,7 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [x] Analiza izolowanych skoków, odstępów i OL bez modyfikacji danych (okno / A–B).
 - [x] Histogram, mediana, percentyle, odchylenie i trend na danych okna / A–B.
 - [x] Konfigurowalny bufor przed alarmem, znacznik wyzwolenia i odzyskiwanie dziennika.
-- [ ] CI, testy emulatora i publikacja podpisanego prerelease.
+- [x] CI, testy emulatora i [publikacja podpisanego prerelease beta.8](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.8).
 - [ ] Próba z rzeczywistym miernikiem przed promocją do stabilnego kanału.
 
 ## Beta.9 – obsługa dotyku na urządzeniu
