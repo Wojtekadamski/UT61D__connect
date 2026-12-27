@@ -273,3 +273,13 @@ Przycisk „Reset pomiarów” jest ponownie widoczny na głównym ekranie, przy
 ## Wykres i szybki przełącznik trybu (2.3.0-beta.6)
 
 Przełącznik trybu zaawansowanego znajduje się u góry głównego ekranu. W wykresie powiększanie/pomniejszanie pokazuje bieżącą długość okna i wyłącza niedostępne przyciski na granicach. Wejście w kursory automatycznie ustawia A/B na skrajnych liczbowych próbkach widocznego okna. Wybierz A lub B, dotknij wykresu albo użyj strzałek zmiany punktu. W trybie kursorów dotknięcia nie są równocześnie interpretowane jako gest przesuwania; do przesunięcia służą przyciski. Ręczne powiększanie lub kursory na żywym wykresie zamrażają tylko analizowany widok, nie odbiór USB ani rejestrację. „Wznów widok” usuwa zamrożenie. Brak interpolacji próbek.
+
+## Dotyk kursorów (2.3.0-beta.7)
+
+Włącz Kursory, dotknij uchwytu A lub B, a następnie przeciągnij bezpośrednio na wykresie. Dotknięcie w pobliżu linii wybiera kursor; dotknięcie poza uchwytem ustawia go na najbliższej liczbowej próbce. Przyciski punktów nadal działają. Test dotyku i zoomu przeszedł na emulatorze Androida; próba fizyczna pozostaje potrzebna.
+
+## Analiza danych i bufor przed alarmem (2.3.0-beta.8)
+
+W trybie zaawansowanym wybierz na wykresie **Analiza danych**. W oknie statystyk wybierzesz widoczny zakres lub próbki między A i B. Dostępne są histogram, mediana, percentyle P05/P25/P50/P75/P95, odchylenie populacyjne oraz trend liniowy ostatniego spójnego odcinka. Anomalie oznaczają podejrzane izolowane skoki, odstępy co najmniej 5 s i nieliczbowe odczyty (np. OL); nie są dowodem błędu miernika. Dane źródłowe pozostają niezmienione; analiza zamraża tylko swój zakres, nie połączenie.
+
+W trybie zaawansowanym: Więcej → Alarm → włącz rejestrację po alarmie → Bufor przed alarmem (s). Ustaw 0–300 s (0 = wyłączony). Po uzbrojeniu aplikacja przechowuje maks. 5000 rzeczywistych zgodnych ramek z wybranym interwałem. W chwili potwierdzonego alarmu zapisuje je wraz z właściwą ramką wyzwalającą i późniejszymi próbkami; czas rejestracji po alarmie jest niezależny. Łączny limit to 20 000 próbek. Bufor RAM zeruje się przy zmianie funkcji, przerwie, rozłączeniu, pauzie lub resecie. Przy zapisie znacznik alarmu jest umieszczany na wykresie. Bufor nie działa po zamknięciu procesu; nie zastępuje niezależnego sprzętowego rejestratora. Funkcje eksperymentalne pozostają w kanale beta.

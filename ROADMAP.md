@@ -150,6 +150,20 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [x] CI i podpisane [wydanie 2.3.0-beta.6](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.6).
 - [ ] Próba sterowania dotykiem na fizycznym urządzeniu.
 
+## Bezpośredni dotyk kursorów (beta.7)
+
+- [x] Osobne uchwyty A i B, klik i przeciąganie, wybór najbliższej linii.
+- [x] Test rzeczywistych gestów i zoomu na emulatorze Android API 35, testy jednostkowe, podpisane [wydanie beta.7](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.7).
+- [ ] Próba na fizycznym tablecie lub telefonie.
+
+## Analiza danych i bufor przed alarmem (beta.8)
+
+- [x] Analiza izolowanych skoków, odstępów i OL bez modyfikacji danych (okno / A–B).
+- [x] Histogram, mediana, percentyle, odchylenie i trend na danych okna / A–B.
+- [x] Konfigurowalny bufor przed alarmem, znacznik wyzwolenia i odzyskiwanie dziennika.
+- [ ] CI, testy emulatora i publikacja podpisanego prerelease.
+- [ ] Próba z rzeczywistym miernikiem przed promocją do stabilnego kanału.
+
 ## Zasady
 
 - Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.

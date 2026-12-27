@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.wadamski.ut61dconnect.model.MeasurementChart
 import com.wadamski.ut61dconnect.model.SessionMarker
 import com.wadamski.ut61dconnect.model.MeasurementUnits
+import com.wadamski.ut61dconnect.model.MeasurementKey
+import com.wadamski.ut61dconnect.model.normalizedTo
 import com.wadamski.ut61dconnect.model.ChartWindow
 import com.wadamski.ut61dconnect.model.VisibleStatistics
 import com.wadamski.ut61dconnect.model.fullWindow
@@ -95,6 +98,8 @@ fun MeasurementChartView(
     var cursorB by remember(seriesKey) { mutableStateOf<Long?>(null) }
     var chooseA by remember(seriesKey) { mutableStateOf(true) }
     var averageLine by remember(seriesKey) { mutableStateOf(false) }
+    var analysisSelection by remember(advancedMode) { mutableStateOf<ChartAnalysisSnapshot?>(null) }
+    var analysisPage by remember { mutableStateOf(0) }
     val window = fullChart?.let { manualWindow?.clamp(it.fullWindow) ?: it.fullWindow.latest(durationMs) }
     val chart = remember(fullChart, window) { if (fullChart != null && window != null) fullChart.windowed(window) else null }
     val stats = remember(chart) { chart?.let { VisibleStatistics.from(it.samples) } }
@@ -104,6 +109,19 @@ fun MeasurementChartView(
         if (fullChart != null && a != null && b != null) {
             VisibleStatistics.from(fullChart.samples.filter { it.timestamp in minOf(a.timestamp,b.timestamp)..maxOf(a.timestamp,b.timestamp) })
         } else null
+    }
+    fun openAnalysis() {
+        // Snapshot what the user is looking at, not the next live frame.
+        val latest = chartInput.firstOrNull() ?: return
+        val samples = chart?.samples ?: chartInput.take(effectiveMaxSamples)
+            .takeWhile { MeasurementKey.from(it).compatibleWith(MeasurementKey.from(latest)) }
+            .filter { durationMs == null || it.timestamp >= latest.timestamp - checkNotNull(durationMs) }
+            .map { it.normalizedTo(latest.unit) }.sortedBy { it.timestamp }
+        val selection = if (cursorMode && a != null && b != null && fullChart != null)
+            fullChart.samples.filter { it.timestamp in minOf(a.timestamp,b.timestamp)..maxOf(a.timestamp,b.timestamp) }
+        else null
+        analysisSelection = ChartAnalysisSnapshot(samples.toList(), selection?.toList(), chart?.unit ?: latest.unit)
+        analysisPage = 0
     }
     fun inspect() {
         if (!archived && inspection == null) inspection = readings.toList()
@@ -128,6 +146,35 @@ fun MeasurementChartView(
         if (chooseA) cursorA = sample.timestamp else cursorB = sample.timestamp
     }
     val colorScheme = MaterialTheme.colorScheme
+    if (advancedMode) analysisSelection?.let { snapshot ->
+        when (analysisPage) {
+            0 -> AlertDialog(
+                onDismissRequest = { analysisSelection = null },
+                title = { Text("Analiza danych") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Analiza wybranego okna. Odczyty i zapis nadal działają.")
+                        OutlinedButton(onClick = { analysisPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Statystyka i histogram")
+                        }
+                        OutlinedButton(onClick = { analysisPage = 2 }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Anomalie w oknie")
+                        }
+                        if (!snapshot.selection.isNullOrEmpty()) OutlinedButton(onClick = { analysisPage = 3 }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Anomalie między A i B")
+                        }
+                        Text("Podejrzane skoki, przerwy i próbki nieliczbowe. Surowe dane pozostają bez zmian.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { analysisSelection = null }) { Text("Zamknij") } }
+            )
+            1 -> AdvancedStatisticsDialog(windowSamples = snapshot.window, unit = snapshot.unit,
+                cursorSamples = snapshot.selection, onDismiss = { analysisSelection = null })
+            2 -> MeasurementAnomaliesDialog(samples = snapshot.window, onDismiss = { analysisSelection = null })
+            3 -> MeasurementAnomaliesDialog(samples = snapshot.selection.orEmpty(), onDismiss = { analysisSelection = null })
+        }
+    }
     Surface(
         modifier = modifier,
         color = colorScheme.surface,
@@ -135,7 +182,7 @@ fun MeasurementChartView(
         tonalElevation = 1.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val scrollable = needsScrollableChart(maxHeight.value - (if (advancedMode) 205f else 0f) - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 105f else 0f) - (if (cursorMode && onMarkCursor != null) 48f else 0f), LocalDensity.current.fontScale)
+            val scrollable = needsScrollableChart(maxHeight.value - (if (advancedMode) 253f else 0f) - (if (automationStatus.isNullOrBlank()) 0f else 24f) - (if (cursorMode) 105f else 0f) - (if (cursorMode && onMarkCursor != null) 48f else 0f), LocalDensity.current.fontScale)
             Column(
                 modifier = (if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     else Modifier.fillMaxSize()).padding(10.dp),
@@ -195,6 +242,12 @@ fun MeasurementChartView(
                     }
                 }
 
+                if (advancedMode && chartInput.isNotEmpty()) {
+                    OutlinedButton(onClick = ::openAnalysis, modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text("Analiza danych", fontSize = 12.sp)
+                    }
+                }
                 if (chart == null) {
                     Box(if (scrollable) Modifier.fillMaxWidth().height(150.dp) else Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Text(
@@ -288,6 +341,12 @@ fun MeasurementChartView(
         }
     }
 }
+
+private data class ChartAnalysisSnapshot(
+    val window: List<Ut61dReading>,
+    val selection: List<Ut61dReading>?,
+    val unit: String
+)
 
 private fun shortNumber(value: Double): String = String.format(Locale.getDefault(), "%.5g", value)
 

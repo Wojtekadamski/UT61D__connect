@@ -3,6 +3,7 @@ package com.wadamski.ut61dconnect.storage
 import com.wadamski.ut61dconnect.model.SessionDetails
 import com.wadamski.ut61dconnect.model.SessionMarker
 import com.wadamski.ut61dconnect.model.RecordKind
+import com.wadamski.ut61dconnect.model.RecorderTrigger
 import com.wadamski.ut61dconnect.model.SavedMeasurement
 import com.wadamski.ut61dconnect.model.SavedMeasurementSummary
 import com.wadamski.ut61dconnect.model.Ut61dReading
@@ -27,6 +28,7 @@ class MeasurementStore(private val directory: File) {
         const val MAX_PHOTO_BYTES = 4 * 1024 * 1024
         private const val CHECKPOINT_EXT = ".pending-recording"
         private const val EXTENSION = ".ut61"
+        private const val ALARM_MARKER = "Alarm – wyzwolenie"
     }
 
     private fun file(id: String): File {
@@ -38,7 +40,8 @@ class MeasurementStore(private val directory: File) {
     fun save(kind: RecordKind, readings: List<Ut61dReading>): SavedMeasurementSummary =
         saveWithId(UUID.randomUUID().toString(), kind, readings, recovered = false)
 
-    private fun saveWithId(id: String, kind: RecordKind, readings: List<Ut61dReading>, recovered: Boolean): SavedMeasurementSummary {
+    private fun saveWithId(id: String, kind: RecordKind, readings: List<Ut61dReading>, recovered: Boolean,
+        trigger: RecorderTrigger? = null): SavedMeasurementSummary {
         require(readings.isNotEmpty())
         require(readings.size <= MAX_CAPTURE)
         require(kind != RecordKind.SNAPSHOT || readings.size == 1)
@@ -47,6 +50,11 @@ class MeasurementStore(private val directory: File) {
             id, kind, System.currentTimeMillis(), readings.size,
             readings.map { it.unit }.distinct(), readings.first().timestamp, readings.last().timestamp,
             readings.last().formattedValue + " " + readings.last().unit,
+            details = SessionDetails(markers = listOfNotNull(trigger?.takeIf {
+                // A recovered partial journal may end before the trigger frame. Never invent a marker.
+                readings.getOrNull(it.precedingCount)?.timestamp == it.timestamp &&
+                    it.timestamp in readings.first().timestamp..readings.last().timestamp
+            }?.let { SessionMarker(it.timestamp, ALARM_MARKER) })),
             recovered = recovered
         )
         val target = file(summary.id)
@@ -101,7 +109,8 @@ class MeasurementStore(private val directory: File) {
 
     /** One append-only private journal per active recording. Each sample is flushed to disk. */
     @Synchronized
-    fun beginCheckpoint(id: String) {
+    fun beginCheckpoint(id: String, trigger: RecorderTrigger? = null, preceding: List<Ut61dReading> = emptyList()) {
+        require(preceding.size < MAX_CAPTURE && (preceding.isEmpty() || trigger?.precedingCount == preceding.size))
         if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) throw IOException("Nie można utworzyć archiwum.")
         val target = checkpointFile(id)
         require(!target.exists() && !file(id).exists())
@@ -109,7 +118,11 @@ class MeasurementStore(private val directory: File) {
         try {
             FileOutputStream(tmp).use { output ->
                 val header = JSONObject().put("schema",1).put("id",id).put("startedAt",System.currentTimeMillis())
-                output.write((header.toString()+"\n").toByteArray(Charsets.UTF_8))
+                trigger?.let { header.put("alarmTimestamp", it.timestamp).put("precedingCount", it.precedingCount) }
+                val writer = output.bufferedWriter(Charsets.UTF_8)
+                writer.appendLine(header.toString())
+                preceding.forEach { writer.appendLine(readingJson(it).toString()) }
+                writer.flush()
                 output.fd.sync()
             }
             if (!tmp.renameTo(target)) throw IOException("Nie udało się rozpocząć dziennika.")
@@ -134,12 +147,12 @@ class MeasurementStore(private val directory: File) {
 
     /** Stable id means an interrupted finalization is idempotent on restart. */
     @Synchronized
-    fun finishCheckpoint(id: String, readings: List<Ut61dReading>): SavedMeasurementSummary {
+    fun finishCheckpoint(id: String, readings: List<Ut61dReading>, trigger: RecorderTrigger? = null): SavedMeasurementSummary {
         val summary = if (file(id).exists()) {
             val existing = load(id)
             require(existing.summary.kind == RecordKind.AUTO_SERIES && existing.readings == readings)
             existing.summary
-        } else saveWithId(id,RecordKind.AUTO_SERIES,readings,recovered=false)
+        } else saveWithId(id,RecordKind.AUTO_SERIES,readings,recovered=false,trigger=trigger)
         checkpointFile(id).delete()
         return summary
     }
@@ -160,9 +173,11 @@ class MeasurementStore(private val directory: File) {
                 } else {
                     val samples = ArrayList<Ut61dReading>()
                     var invalid = false
+                    var trigger: RecorderTrigger? = null
                     pending.bufferedReader(Charsets.UTF_8).use { reader ->
                         val header = JSONObject(reader.readLine())
                         require(header.getInt("schema") == 1 && header.getString("id") == id)
+                        trigger = runCatching { RecorderTrigger(header.getLong("alarmTimestamp"),header.getInt("precedingCount")) }.getOrNull()
                         while (samples.size < MAX_CAPTURE) {
                             val line = reader.readLine() ?: break
                             val reading = runCatching { readReading(JSONObject(line)) }.getOrNull()
@@ -171,7 +186,7 @@ class MeasurementStore(private val directory: File) {
                         }
                     }
                     if (samples.isNotEmpty()) {
-                        saveWithId(id,RecordKind.AUTO_SERIES,samples,recovered=true)
+                        saveWithId(id,RecordKind.AUTO_SERIES,samples,recovered=true,trigger=trigger)
                         recovered++; sampleCount += samples.size
                         if (!pending.delete()) failed++
                     } else if (invalid) {
@@ -293,6 +308,7 @@ class MeasurementStore(private val directory: File) {
         put("lastTime", s.lastTime); put("lastValue", s.lastValue)
         put("hasPhoto", s.photoRevision != null)
         put("recovered", s.recovered)
+        s.details.markers.firstOrNull { it.label == ALARM_MARKER }?.let { put("alarmTimestamp",it.timestamp) }
     }
 
     private fun readSummary(j: JSONObject): SavedMeasurementSummary {
@@ -300,7 +316,10 @@ class MeasurementStore(private val directory: File) {
         val units = j.getJSONArray("units")
         return SavedMeasurementSummary(j.getString("id"), RecordKind.valueOf(j.getString("kind")),
             j.getLong("savedAt"), j.getInt("count"), (0 until units.length()).map { units.getString(it) },
-            j.getLong("firstTime"), j.getLong("lastTime"), j.getString("lastValue"), recovered = j.optBoolean("recovered",false))
+            j.getLong("firstTime"), j.getLong("lastTime"), j.getString("lastValue"),
+            details = SessionDetails(markers = listOfNotNull(j.optLong("alarmTimestamp",Long.MIN_VALUE)
+                .takeIf { it in j.getLong("firstTime")..j.getLong("lastTime") && it != Long.MIN_VALUE }
+                ?.let { SessionMarker(it,ALARM_MARKER) })), recovered = j.optBoolean("recovered",false))
     }
 
     private fun readingJson(r: Ut61dReading) = JSONObject().apply {

@@ -84,7 +84,8 @@ fun AlarmSetupDialog(
     onClearDraft: () -> Unit,
     onTest: (Boolean, Boolean) -> Unit,
     onOpenJournal: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    advancedMode: Boolean = true
 ) {
     val liveKey = reading?.takeIf { it.value?.isFinite() == true && !it.isHold }?.let { MeasurementKey.from(it) }
     // A profile may prepare an alarm without arming it; retain its threshold unit.
@@ -100,13 +101,16 @@ fun AlarmSetupDialog(
     var stopOnReturn by remember { mutableStateOf(preset?.stopRecordingOnReturn ?: false) }
     var triggerDuration by remember { mutableStateOf((preset?.triggerRecording?.durationSeconds ?: 60).toString()) }
     var triggerInterval by remember { mutableStateOf((preset?.triggerRecording?.intervalSeconds ?: 1).toString()) }
+    var preTrigger by remember { mutableStateOf((preset?.preTriggerSeconds ?: 0).toString()) }
+    val preSeconds = preTrigger.trim().toIntOrNull()
     val h = hysteresis.trim().replace(',', '.').toDoubleOrNull()
     val d = dwell.trim().toIntOrNull()
     val rec = if (trigger) runCatching { RecorderConfig(triggerDuration.trim().toInt(), triggerInterval.trim().toInt()) }.getOrNull() else null
     val min = lower.trim().replace(',', '.').toDoubleOrNull()
     val max = upper.trim().replace(',', '.').toDoubleOrNull()
-    val candidate = if (key != null && (lower.isBlank() || min != null) && (upper.isBlank() || max != null) && h != null && d != null && (!trigger || rec != null)) {
-        runCatching { AlarmRule(key, min, max, sound, vibration, h, d, rec, stopRecordingOnReturn = trigger && stopOnReturn) }.getOrNull()
+    val candidate = if (key != null && (lower.isBlank() || min != null) && (upper.isBlank() || max != null) && h != null && d != null && (!trigger || (rec != null && preSeconds != null))) {
+        runCatching { AlarmRule(key, min, max, sound, vibration, h, d, rec, stopRecordingOnReturn = trigger && stopOnReturn,
+            preTriggerSeconds = if (trigger) preSeconds ?: 0 else 0) }.getOrNull()
     } else null
     val canArm = candidate != null && liveKey != null && key?.compatibleWith(liveKey) == true
     AlertDialog(
@@ -151,6 +155,11 @@ fun AlarmSetupDialog(
                     OutlinedTextField(triggerInterval, { triggerInterval = it }, label = { Text("Interwał próbek (s)") },
                         supportingText = { Text("0 = każda ramka, 1–60 s") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    if (advancedMode) OutlinedTextField(preTrigger, { preTrigger = it }, label = { Text("Bufor przed alarmem (s)") },
+                        supportingText = { Text("0 = wyłączony, 1–300 s. Zbiera ramki od uzbrojenia alarmu z wybranym interwałem.") },
+                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(), isError = preSeconds == null || preSeconds !in 0..300)
+                    if (advancedMode && (preSeconds ?: 0) > 0) Text("Zapis obejmuje do 5000 próbek sprzed potwierdzonego alarmu (tylko zgodny tryb) i późniejsze odczyty. Bufor RAM zeruje się przy zmianie trybu, rozłączeniu, pauzie lub resecie. Znacznik alarmu pojawi się na zapisanym wykresie. Łączny limit to 20 000 próbek; czas liczy się od alarmu. Pozostaw aplikację otwartą.", style = MaterialTheme.typography.bodySmall)
                     if (rec == null) Text("Sprawdź czas i interwał rejestracji.", color = MaterialTheme.colorScheme.error)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Zakończ po powrocie do zakresu", Modifier.weight(1f))
@@ -208,6 +217,7 @@ fun RecorderSetupDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(recorderLabel(status), fontWeight = FontWeight.Bold,
                     color = if (status.phase == RecorderPhase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                if (status.preTriggerCount > 0) Text("Przed alarmem: ${status.preTriggerCount} próbek", style = MaterialTheme.typography.bodySmall)
                 if (status.reason.isNotBlank()) Text(status.reason, style = MaterialTheme.typography.bodySmall)
                 if (status.checkpointError) Text("Błąd dziennika: zapisz pomiary przed zamknięciem aplikacji.", color = MaterialTheme.colorScheme.error)
                 if (status.active) {

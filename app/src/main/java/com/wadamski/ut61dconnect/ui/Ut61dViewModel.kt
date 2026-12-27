@@ -42,6 +42,8 @@ import com.wadamski.ut61dconnect.model.RecorderConfig
 import com.wadamski.ut61dconnect.model.RecorderPhase
 import com.wadamski.ut61dconnect.model.RecorderStatus
 import com.wadamski.ut61dconnect.model.TimedRecording
+import com.wadamski.ut61dconnect.model.PreTriggerBuffer
+import com.wadamski.ut61dconnect.model.RecorderTrigger
 import com.wadamski.ut61dconnect.model.SeriesExtrema
 import com.wadamski.ut61dconnect.model.compatibleWith
 import com.wadamski.ut61dconnect.model.valueIn
@@ -122,7 +124,7 @@ data class Ut61dUiState(
 )
 
 private sealed interface CheckpointCommand {
-    data class Start(val id: String): CheckpointCommand
+    data class Start(val id: String, val trigger: RecorderTrigger?, val preceding: List<Ut61dReading>): CheckpointCommand
     data class Append(val id: String, val reading: Ut61dReading): CheckpointCommand
     data class Discard(val id: String): CheckpointCommand
     data class Barrier(val id: String, val done: CompletableDeferred<Unit>): CheckpointCommand
@@ -143,6 +145,9 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingRecording: List<Ut61dReading>? = null
     private var tone: ToneGenerator? = null
     private var alarmTracker: AlarmTracker? = null
+    private var preTriggerBuffer: PreTriggerBuffer? = null
+    private var recordingTrigger: RecorderTrigger? = null
+    private var pendingRecordingTrigger: RecorderTrigger? = null
     private var triggeredRule: AlarmRule? = null
     private var autoCaptureSession: AutoCaptureSession? = null
     private var pendingAutoSnapshot: Ut61dReading? = null
@@ -173,7 +178,10 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             while (isActive) {
                 delay(500)
                 val state = _uiState.value
-                if (!state.measurementPaused && state.latestReading?.let { System.currentTimeMillis() - it.timestamp > 5000 } == true) alarmTracker?.reset()
+                if (!state.measurementPaused && state.latestReading?.let { System.currentTimeMillis() - it.timestamp > 5000 } == true) {
+                    alarmTracker?.reset()
+                    preTriggerBuffer?.clear()
+                }
                 _uiState.update { state ->
                     if (!state.measurementPaused && state.latestReading != null &&
                         System.currentTimeMillis() - state.latestReading.timestamp > 5000
@@ -197,7 +205,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     passFailResult = if (!connected) it.passFailConfig?.evaluate(null) else it.passFailResult,
                     relativeResult = if (!connected) null else it.relativeResult,
                     heldReading = if (!connected) null else it.heldReading) }
-                if (!connected) { alarmTracker?.reset(); cancelAutoCapture() }
+                if (!connected) { alarmTracker?.reset(); preTriggerBuffer?.clear(); cancelAutoCapture() }
                 if (!connected && recording != null) finishRecording("Rozłączono USB")
             }
         }
@@ -324,6 +332,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearStats(resetCapture: Boolean = true) {
+        preTriggerBuffer?.clear()
         if (resetCapture) { capture.clear(); cancelAutoCapture() }
         extrema = null
         _uiState.update {
@@ -348,8 +357,10 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private fun onNewReading(reading: Ut61dReading) {
         if (_uiState.value.measurementPaused || !_uiState.value.isConnected) return
         if (capture.size < MeasurementStore.MAX_CAPTURE) capture.add(reading)
-        evaluateAlarm(reading)
-        captureTimedReading(reading)
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!evaluateAlarm(reading, nowMs)) captureTimedReading(reading, nowMs)
+        // Insert only after checking the event: the alarm frame must never appear in the pre-buffer twice.
+        preTriggerBuffer?.observe(reading, nowMs)
         evaluateAutoCapture(reading)
         val newExtrema = (extrema ?: SeriesExtrema(MeasurementKey.from(reading))).append(reading)
         extrema = newExtrema
@@ -388,6 +399,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         val paused = !state.measurementPaused
         if (paused) cancelAutoCapture()
         alarmTracker?.reset()
+        preTriggerBuffer?.clear()
         _uiState.update { it.copy(measurementPaused = paused, latestReading = if (paused) it.latestReading else null,
             alarmStatus = if (it.alarmRule != null) AlarmStatus.WAITING else AlarmStatus.OFF,
             stabilityResult = it.stabilityConfig?.let { StabilityResult(StabilityStatus.WAITING) },
@@ -569,30 +581,42 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         alarmTracker = AlarmTracker(rule)
+        preTriggerBuffer = rule.triggerRecording?.let { config ->
+            if (rule.preTriggerSeconds > 0) PreTriggerBuffer(rule.key, rule.preTriggerSeconds, config.intervalSeconds) else null
+        }
         triggeredRule = null
         _uiState.update { it.copy(alarmRule = rule, alarmDraft = rule, alarmStatus = AlarmStatus.WAITING) }
-        evaluateAlarm(reading)
+        // This is a genuine cached reading; don't insert it into the new rolling buffer.
+        evaluateAlarm(reading, SystemClock.elapsedRealtime())
     }
 
     fun disableAlarm() {
         alarmTracker = null
+        preTriggerBuffer = null
         triggeredRule = null
         _uiState.update { it.copy(alarmRule = null, alarmStatus = AlarmStatus.OFF) }
     }
 
-    private fun evaluateAlarm(reading: Ut61dReading) {
+    private fun evaluateAlarm(reading: Ut61dReading, nowMs: Long): Boolean {
         val state = _uiState.value
-        val rule = state.alarmRule ?: return
+        val rule = state.alarmRule ?: return false
         val tracker = alarmTracker ?: AlarmTracker(rule).also { alarmTracker = it }
-        val next = tracker.observe(reading, SystemClock.elapsedRealtime())
+        val next = tracker.observe(reading, nowMs)
         val newlyOutside = shouldSignal(state.alarmStatus, next)
         var triggered = false
         if (newlyOutside) {
             signalAlarm(rule)
             if (rule.triggerRecording != null && recording == null && pendingRecording == null && !_uiState.value.backgroundStarting) {
-                startRecording(rule.triggerRecording)
+                val preceding = preTriggerBuffer?.snapshotBefore(reading, nowMs).orEmpty()
+                    .takeLast(MeasurementStore.MAX_CAPTURE - 1)
+                startRecordingInternal(rule.triggerRecording, false, nowMs, preceding,
+                    RecorderTrigger(reading.timestamp, preceding.size))
                 triggered = recording != null
-                if (triggered) triggeredRule = rule
+                if (triggered) {
+                    triggeredRule = rule
+                    // Retain the actual triggering frame exactly once, even for an armed cached reading.
+                    captureTimedReading(reading, nowMs)
+                }
             }
         }
         if (newlyOutside || (state.alarmStatus.outside && next == AlarmStatus.NORMAL)) {
@@ -605,9 +629,11 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(alarmStatus = next) }
         if (state.alarmStatus.outside && next == AlarmStatus.NORMAL && triggeredRule == rule && rule.stopRecordingOnReturn && recording != null) {
-            captureTimedReading(reading)
+            captureTimedReading(reading, nowMs)
             if (recording != null) finishRecording("Powrót do zakresu alarmu")
+            return true
         }
+        return triggered
     }
 
     fun clearAlarmEvents() {
@@ -704,7 +730,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         for (command in checkpointQueue) {
             when (command) {
                 is CheckpointCommand.Start -> try {
-                    withContext(Dispatchers.IO) { measurementStore.beginCheckpoint(command.id) }
+                    withContext(Dispatchers.IO) { measurementStore.beginCheckpoint(command.id, command.trigger, command.preceding) }
+                    if (current(command.id)) _uiState.update { it.copy(recorder = it.recorder.copy(checkpointed = it.recorder.checkpointed + command.preceding.size)) }
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { failure(command.id) }
                 is CheckpointCommand.Append -> {
                     if (command.id !in failed) try {
@@ -747,7 +774,13 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         return recording != null && _uiState.value.backgroundRecording
     }
 
-    fun startRecording(config: RecorderConfig, background: Boolean = false) {
+    fun startRecording(config: RecorderConfig, background: Boolean = false) =
+        startRecordingInternal(config, background, SystemClock.elapsedRealtime())
+
+    private fun startRecordingInternal(
+        config: RecorderConfig, background: Boolean, nowMs: Long,
+        preceding: List<Ut61dReading> = emptyList(), trigger: RecorderTrigger? = null
+    ) {
         val state = _uiState.value
         if (state.backgroundStarting && !background) {
             _uiState.update { it.copy(notice = "Trwa uruchamianie rejestracji w tle.") }
@@ -764,15 +797,17 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         triggeredRule = null
         val id = UUID.randomUUID().toString()
         recordingId = id
-        checkpointQueue.trySend(CheckpointCommand.Start(id))
-        recording = TimedRecording(config, SystemClock.elapsedRealtime(), MeasurementStore.MAX_CAPTURE)
-        _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds),
+        recordingTrigger = trigger
+        checkpointQueue.trySend(CheckpointCommand.Start(id, trigger, preceding))
+        recording = TimedRecording(config, nowMs, MeasurementStore.MAX_CAPTURE, preceding)
+        // Start writes the buffered prefix as one atomic journal before any live append commands.
+        _uiState.update { it.copy(recorder = RecorderStatus(RecorderPhase.ACTIVE, config, config.durationSeconds,
+            count = preceding.size, preTriggerCount = preceding.size),
             backgroundStarting = false, backgroundRecording = background) }
     }
 
-    private fun captureTimedReading(reading: Ut61dReading) {
+    private fun captureTimedReading(reading: Ut61dReading, now: Long) {
         val session = recording ?: return
-        val now = SystemClock.elapsedRealtime()
         if (session.expired(now)) {
             finishRecording("Upłynął zaplanowany czas")
             return
@@ -801,6 +836,8 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
         recording = null
         triggeredRule = null
         val readings = session.snapshot()
+        val trigger = recordingTrigger
+        recordingTrigger = null
         if (readings.isEmpty()) {
             checkpointQueue.trySend(CheckpointCommand.Discard(id))
             _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.EMPTY,
@@ -808,6 +845,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         pendingRecording = readings
+        pendingRecordingTrigger = trigger
         pendingRecordingId = id
         _uiState.update { it.copy(recorder = it.recorder.copy(phase = RecorderPhase.WAITING_SAVE,
             remainingSeconds = 0, count = readings.size, reason = reason)) }
@@ -847,6 +885,7 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
     private fun save(kind: RecordKind, readings: List<Ut61dReading>, automatic: Boolean = false, autoSnapshot: Boolean = false) {
         if (_uiState.value.saving) return
         val automaticId = if (automatic) pendingRecordingId ?: return else null
+        val automaticTrigger = if (automatic) pendingRecordingTrigger else null
         _uiState.update { it.copy(saving = true, recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVING) else it.recorder,
             autoCapture = if (autoSnapshot) it.autoCapture.copy(phase = AutoCapturePhase.SAVING) else it.autoCapture) }
         viewModelScope.launch {
@@ -857,11 +896,11 @@ class Ut61dViewModel(application: Application) : AndroidViewModel(application) {
                     barrier.await()
                 }
                 val records = withContext(Dispatchers.IO) {
-                    if (automaticId != null) measurementStore.finishCheckpoint(automaticId,readings)
+                    if (automaticId != null) measurementStore.finishCheckpoint(automaticId,readings,automaticTrigger)
                     else measurementStore.save(kind, readings)
                     measurementStore.list()
                 }
-                if (automatic) { pendingRecording = null; pendingRecordingId = null }
+                if (automatic) { pendingRecording = null; pendingRecordingId = null; pendingRecordingTrigger = null }
                 if (autoSnapshot) pendingAutoSnapshot = null
                 _uiState.update { it.copy(savedRecords = records, notice = "Zapisano ${readings.size} pomiar(y/ów) w archiwum.",
                     recorder = if (automatic) it.recorder.copy(phase = RecorderPhase.SAVED) else it.recorder,

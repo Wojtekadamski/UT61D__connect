@@ -589,7 +589,8 @@ fun Ut61dScreen(
             onClearDraft = viewModel::clearAlarmDraft,
             onTest = viewModel::testAlarm,
             onOpenJournal = { showAlarm = false; showAlarmJournal = true },
-            onDismiss = { showAlarm = false }
+            onDismiss = { showAlarm = false },
+            advancedMode = advancedMode
         )
     }
     if (showAlarmJournal) {

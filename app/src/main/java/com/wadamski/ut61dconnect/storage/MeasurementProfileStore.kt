@@ -55,6 +55,7 @@ object ProfileCodec {
         .put("hysteresis", rule.hysteresis).put("dwell", rule.dwellSeconds)
         .put("trigger", rule.triggerRecording?.let(::encodeRecorder) ?: JSONObject.NULL)
         .put("stopOnReturn", rule.stopRecordingOnReturn)
+        .put("preTriggerSeconds", rule.preTriggerSeconds)
 
     private fun decodeAlarm(json: JSONObject) = AlarmRule(
         MeasurementKey(if (json.isNull("mode")) null else json.getInt("mode"), json.getString("unit"),
@@ -64,7 +65,7 @@ object ProfileCodec {
         json.getBoolean("sound"), json.getBoolean("vibration"),
         json.optDouble("hysteresis", 0.0), json.optInt("dwell", 0),
         if (json.isNull("trigger")) null else decodeRecorder(json.getJSONObject("trigger")),
-        json.optBoolean("stopOnReturn")
+        json.optBoolean("stopOnReturn"), json.optInt("preTriggerSeconds", 0)
     )
 }
 

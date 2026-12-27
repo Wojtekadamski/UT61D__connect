@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -62,5 +63,33 @@ class MeasurementChartInteractionTest {
         val afterB = textOf("chart_cursor_values")
         assertNotEquals(afterA,afterB)
         assertEquals(afterA.substringBefore(" • B:"),afterB.substringBefore(" • B:"))
+    }
+
+    @Test fun analysisDialogsOpenInAdvancedModeAndKeepRawValues() {
+        val readings = listOf(20.0,20.1,20.0,110.0,20.0,20.1,20.0).mapIndexed { i,v ->
+            Ut61dReading(v,v.toString(),"°C",timestamp=1000L+i*1000L,measurementMode=0x0A)
+        }.reversed()
+        val advanced = mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxWidth().height(400.dp)) {
+                    MeasurementChartView(readings=readings,paused=false,isConnected=true,hasLiveReading=true,
+                        expanded=false,onTogglePause={},onToggleExpand={},modifier=Modifier.fillMaxSize(),advancedMode=advanced.value)
+                }
+            }
+        }
+        compose.onNodeWithText("Analiza danych").performScrollTo().performClick()
+        compose.onNodeWithText("Statystyka i histogram").performClick()
+        compose.onNodeWithText("Statystyki pomiarów").assertIsDisplayed()
+        compose.onNodeWithText("Zamknij").performClick()
+        compose.onNodeWithText("Analiza danych").performScrollTo().performClick()
+        compose.onNodeWithText("Anomalie w oknie").performClick()
+        compose.onNodeWithText("Analiza anomalii").assertIsDisplayed()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Podejrzane pojedyncze skoki: 1").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Zamknij").performClick()
+        compose.runOnIdle { advanced.value = false; assertEquals(110.0, readings[3].value!!,0.0) }
+        compose.onNodeWithText("Analiza danych").assertDoesNotExist()
     }
 }

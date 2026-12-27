@@ -13,11 +13,20 @@ class ProfileAndStabilityTest {
 
     @Test fun profileRoundTripPreservesAllParametersWithoutArming() {
         val recorder = RecorderConfig(600, 5)
-        val alarm = AlarmRule(key, 1.0, 4.0, true, false, 0.1, 3, RecorderConfig(60, 2), stopRecordingOnReturn = true)
+        val alarm = AlarmRule(key, 1.0, 4.0, true, false, 0.1, 3, RecorderConfig(60, 2), stopRecordingOnReturn = true, preTriggerSeconds = 120)
         val profile = MeasurementProfile("p1", "Bateria", alarm, recorder, StabilityConfig(key, 10, 0.02))
         assertEquals(listOf(profile), ProfileCodec.decode(ProfileCodec.encode(listOf(profile))))
         val withoutAlarm = MeasurementProfile("p2", "Rejestracja", null, recorder)
         assertEquals(listOf(withoutAlarm), ProfileCodec.decode(ProfileCodec.encode(listOf(withoutAlarm))))
+    }
+
+    @Test fun profilesWithoutBufferDefaultToZero() {
+        val old = MeasurementProfile("p1","Stary profil",AlarmRule(key,1.0,4.0,true,false,
+            triggerRecording = RecorderConfig(60,1)),RecorderConfig(60,1))
+        val oldJson = ProfileCodec.encode(listOf(old)).replace(",\"preTriggerSeconds\":0","")
+        assertEquals(listOf(old),ProfileCodec.decode(oldJson))
+        assertThrows(IllegalArgumentException::class.java) { old.alarm!!.copy(preTriggerSeconds = 301) }
+        assertThrows(IllegalArgumentException::class.java) { old.alarm!!.copy(triggerRecording = null, preTriggerSeconds = 30) }
     }
 
     @Test fun corruptProfilesAreIgnored() {

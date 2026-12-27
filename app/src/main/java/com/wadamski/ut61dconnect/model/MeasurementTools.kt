@@ -20,7 +20,8 @@ data class AlarmRule(
     val hysteresis: Double = 0.0,
     val dwellSeconds: Int = 0,
     val triggerRecording: RecorderConfig? = null,
-    val stopRecordingOnReturn: Boolean = false
+    val stopRecordingOnReturn: Boolean = false,
+    val preTriggerSeconds: Int = 0
 ) {
     init {
         require(lower != null || upper != null) { "Podaj co najmniej jeden próg." }
@@ -30,6 +31,7 @@ data class AlarmRule(
         require(lower == null || upper == null || hysteresis <= (upper - lower) / 2.0) { "Histereza nie może przekraczać połowy zakresu." }
         require(dwellSeconds in 0..300) { "Opóźnienie od 0 do 300 s." }
         require(!stopRecordingOnReturn || triggerRecording != null) { "Włącz wyzwalaną rejestrację." }
+        require(preTriggerSeconds in 0..PreTriggerBuffer.MAX_SECONDS && (preTriggerSeconds == 0 || triggerRecording != null)) { "Bufor przed alarmem: 0–300 s, wymaga wyzwalanej rejestracji." }
     }
 
     fun evaluate(reading: Ut61dReading?): AlarmStatus {
@@ -128,9 +130,11 @@ data class RecorderConfig(val durationSeconds: Int, val intervalSeconds: Int) {
 class TimedRecording(
     val config: RecorderConfig,
     val startedAtMs: Long,
-    private val maxSamples: Int = 20_000
+    private val maxSamples: Int = 20_000,
+    precedingSamples: List<Ut61dReading> = emptyList()
 ) {
-    private val samples = ArrayList<Ut61dReading>()
+    init { require(maxSamples > 0 && precedingSamples.size < maxSamples) }
+    private val samples = ArrayList(precedingSamples)
     private var nextDueMs: Long? = null
     val count: Int get() = samples.size
     val full: Boolean get() = count >= maxSamples
@@ -151,6 +155,10 @@ class TimedRecording(
     fun snapshot(): List<Ut61dReading> = samples.toList()
 }
 
+data class RecorderTrigger(val timestamp: Long, val precedingCount: Int) {
+    init { require(precedingCount >= 0) }
+}
+
 enum class RecorderPhase { IDLE, ACTIVE, WAITING_SAVE, SAVING, SAVED, ERROR, EMPTY }
 
 data class RecorderStatus(
@@ -160,7 +168,8 @@ data class RecorderStatus(
     val count: Int = 0,
     val reason: String = "",
     val checkpointed: Int = 0,
-    val checkpointError: Boolean = false
+    val checkpointError: Boolean = false,
+    val preTriggerCount: Int = 0
 ) {
     val active: Boolean get() = phase == RecorderPhase.ACTIVE
     val pending: Boolean get() = phase in setOf(RecorderPhase.WAITING_SAVE, RecorderPhase.SAVING, RecorderPhase.ERROR)
