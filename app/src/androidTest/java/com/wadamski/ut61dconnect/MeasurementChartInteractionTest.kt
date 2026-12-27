@@ -126,7 +126,11 @@ class MeasurementChartInteractionTest {
             return try { node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text } }
             catch (e: AssertionError) { throw AssertionError("$tag missing after scrolling: ${compose.onRoot(useUnmergedTree = true).printToString(10)}",e) }
         }
-        compose.onNodeWithText("Kursory").performScrollTo().performTouchInput { click() }
+        // The chip belongs to a horizontally scrollable row: performScrollTo alone
+        // scrolls its nearest (horizontal) ancestor, not the surrounding dashboard.
+        // Scroll the outer vertical page first, then tap only a displayed chip.
+        showPlot()
+        compose.onNodeWithText("Kursory").performScrollTo().assertIsDisplayed().performTouchInput { click() }
         compose.waitForIdle()
         compose.onNodeWithText("Kursory").assertIsSelected()
         showPlot()
