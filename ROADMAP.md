@@ -168,7 +168,7 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 
 - [x] Jawne żądanie nieprzechwytywania dotyku przez rodzica przy aktywnych kursorach, jeden przewijany obszar na małym ekranie.
 - [x] Suwak aktywnego kursora, czasy A/B i licznik dotknięć.
-- [ ] CI, testy gestów w kompaktowym ekranie i przy bieżących pomiarach oraz publikacja.
+- [x] CI i wszystkie trzy testy interfejsu na emulatorze API 35 (w tym kompaktowy ekran, dotyk/drag przy napływających próbkach i identycznych wartościach); podpisane [wydanie beta.9](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.9).
 - [ ] Weryfikacja fizyczna po zgłoszeniu użytkownika o braku działania beta.7.
 
 ## Zasady
