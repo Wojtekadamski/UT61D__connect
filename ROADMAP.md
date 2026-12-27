@@ -135,13 +135,13 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 ## Wyższe tempo z kontrolą oczekiwania (beta.4)
 
 - [x] Eksperymentalne ~15 i 20 Hz z oczekiwaniem na kolejną poprawną ramkę lub 250 ms timeout; spowolnienie po timeout, statystyki.
-- [ ] CI i podpisane wydanie 2.3.0-beta.4.
+- [x] CI i podpisane [wydanie 2.3.0-beta.4](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.4).
 - [ ] Porównanie rzeczywistej liczby ramek/s z 10 Hz.
 
 ## Widoczny reset (beta.5)
 
 - [x] Przywrócony przycisk Reset pomiarów przy statystykach, z potwierdzeniem utraty niezapisanej serii.
-- [ ] CI i podpisane wydanie 2.3.0-beta.5.
+- [x] CI i podpisane [wydanie 2.3.0-beta.5](https://github.com/Wojtekadamski/UT61D__connect/releases/tag/v2.3.0-beta.5).
 
 ## Zasady
 
