@@ -1,6 +1,10 @@
 package com.wadamski.ut61dconnect
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,5 +95,47 @@ class MeasurementChartInteractionTest {
         compose.onNodeWithText("Zamknij").performClick()
         compose.runOnIdle { advanced.value = false; assertEquals(110.0, readings[3].value!!,0.0) }
         compose.onNodeWithText("Analiza danych").assertDoesNotExist()
+    }
+
+    @Test fun realCompactDashboardScrollAndLiveRecompositionKeepCursorTouch() {
+        val readings = mutableStateOf((0..10).reversed().map {
+            Ut61dReading(20.0,"20.0","°C",timestamp=1000L+it*1000L,measurementMode=0x0A)
+        })
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxWidth().height(500.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Spacer(Modifier.height(480.dp))
+                        MeasurementChartView(readings=readings.value,paused=false,isConnected=true,hasLiveReading=true,
+                            expanded=false,onTogglePause={},onToggleExpand={},modifier=Modifier.fillMaxWidth(),
+                            advancedMode=true,scrollWithParent=true)
+                    }
+                }
+            }
+        }
+        fun textOf(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+        compose.onNodeWithText("Kursory").performScrollTo().performClick()
+        val before = textOf("chart_cursor_values")
+        compose.onNodeWithTag("measurement_chart_canvas").performScrollTo().performTouchInput {
+            click(Offset(width*0.48f,height*0.65f))
+        }
+        compose.waitForIdle()
+        val afterA = textOf("chart_cursor_values")
+        assertNotEquals(before,afterA) // time changes even though every value is identical
+        assertTrue(textOf("chart_touch_count").endsWith("1"))
+        compose.runOnIdle {
+            readings.value = listOf(readings.value.first().copy(timestamp=12_000L)) + readings.value
+        }
+        compose.onNodeWithTag("measurement_chart_canvas").performScrollTo().performTouchInput {
+            down(Offset(width*0.98f,height*0.6f))
+            moveTo(Offset(width*0.72f,height*0.4f))
+            up()
+        }
+        compose.waitForIdle()
+        val afterB = textOf("chart_cursor_values")
+        assertNotEquals(afterA,afterB)
+        assertEquals(afterA.substringBefore(" • B:"),afterB.substringBefore(" • B:"))
+        assertTrue(textOf("chart_touch_count").endsWith("2"))
+        compose.onNodeWithText("Kursor B").performScrollTo().assertIsSelected()
     }
 }

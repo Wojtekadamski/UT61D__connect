@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -440,14 +441,14 @@ fun Ut61dScreen(
                         text = { Text("Zapisane (${uiState.savedRecords.size})",maxLines = 1,overflow = TextOverflow.Ellipsis) })
                 }
             }
-            val liveChart: @Composable (Modifier) -> Unit = { chartModifier ->
+            val liveChart: @Composable (Modifier, Boolean) -> Unit = { chartModifier, outerScroll ->
                 MeasurementChartView(
                     readings = chartReadings, paused = frozenChart != null,
                     isConnected = uiState.isConnected,
                     hasLiveReading = uiState.latestReading != null && !uiState.measurementPaused,
                     expanded = false,onTogglePause = toggleChartPause,onToggleExpand = { chartExpanded = true },
                     modifier = chartModifier,automationStatus = automationStatus,automationAlarm = uiState.alarmStatus.outside,
-                    advancedMode = advancedMode
+                    advancedMode = advancedMode, scrollWithParent = outerScroll
                 )
             }
             Column(Modifier.fillMaxSize()) {
@@ -461,16 +462,16 @@ fun Ut61dScreen(
                     SavedMeasurementsView(uiState.savedRecords,viewModel::openRecord,exportCsv,viewModel::deleteRecord,
                         advancedMode = advancedMode,onCompare = { showComparison = true })
                 } else if (compact) {
-                    // The single live page always contains the connection and meter controls
-                    // plus a chart of real height, even on a small phone or large font.
-                    val chartHeight = (if (advancedMode) 440 else 320).dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    LazyColumn(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { Column { measurementHeader() } }
-                        item { liveChart(Modifier.fillMaxWidth().height(chartHeight)) }
+                    // One scrolling container on compact displays. The plot is
+                    // a fixed-height child and does not create its own nested scroll.
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        measurementHeader()
+                        liveChart(Modifier.fillMaxWidth(), true)
                     }
                 } else {
                     measurementHeader()
-                    liveChart(Modifier.fillMaxWidth().weight(1f))
+                    liveChart(Modifier.fillMaxWidth().weight(1f), false)
                 }
             }
         }

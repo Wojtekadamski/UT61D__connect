@@ -164,6 +164,13 @@ Wersja 2.2: [podpisany APK](https://github.com/Wojtekadamski/UT61D__connect/rele
 - [ ] CI, testy emulatora i publikacja podpisanego prerelease.
 - [ ] Próba z rzeczywistym miernikiem przed promocją do stabilnego kanału.
 
+## Beta.9 – obsługa dotyku na urządzeniu
+
+- [x] Jawne żądanie nieprzechwytywania dotyku przez rodzica przy aktywnych kursorach, jeden przewijany obszar na małym ekranie.
+- [x] Suwak aktywnego kursora, czasy A/B i licznik dotknięć.
+- [ ] CI, testy gestów w kompaktowym ekranie i przy bieżących pomiarach oraz publikacja.
+- [ ] Weryfikacja fizyczna po zgłoszeniu użytkownika o braku działania beta.7.
+
 ## Zasady
 
 - Prosty tryb domyślny. Nowe złożone narzędzia umieszczamy w trybie zaawansowanym, z zachowaniem dostępu do aktywnego pomiaru.
