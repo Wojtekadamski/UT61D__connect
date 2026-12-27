@@ -269,3 +269,7 @@ Beta.4 dodaje ~15 Hz (67 ms) i 20 Hz (50 ms). Przy tych ustawieniach po wysłani
 ## Reset pomiarów (2.3.0-beta.5)
 
 Przycisk „Reset pomiarów” jest ponownie widoczny na głównym ekranie, przy statystykach. Czyści bieżący ręczny bufor, wykres, historię i statystyki; zapisy w archiwum pozostają bez zmian, a aktywna rejestracja automatyczna trwa nadal. Jeśli są niezapisane próbki w buforze, pojawi się potwierdzenie. Reset nie przerywa połączenia USB.
+
+## Wykres i szybki przełącznik trybu (2.3.0-beta.6)
+
+Przełącznik trybu zaawansowanego znajduje się u góry głównego ekranu. W wykresie powiększanie/pomniejszanie pokazuje bieżącą długość okna i wyłącza niedostępne przyciski na granicach. Wejście w kursory automatycznie ustawia A/B na skrajnych liczbowych próbkach widocznego okna. Wybierz A lub B, dotknij wykresu albo użyj strzałek zmiany punktu. W trybie kursorów dotknięcia nie są równocześnie interpretowane jako gest przesuwania; do przesunięcia służą przyciski. Ręczne powiększanie lub kursory na żywym wykresie zamrażają tylko analizowany widok, nie odbiór USB ani rejestrację. „Wznów widok” usuwa zamrożenie. Brak interpolacji próbek.

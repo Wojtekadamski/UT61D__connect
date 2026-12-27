@@ -20,6 +20,34 @@ class ChartAnalysisTest {
         assertEquals(1000L, domain.zoom(1000.0, 0.5, domain).duration)
     }
 
+    @Test fun zoomAndPanAvailabilityMatchesBounds() {
+        val domain = ChartWindow(1000,11000)
+        assertTrue(domain.canZoomIn(domain))
+        assertFalse(domain.canZoomOut(domain))
+        assertFalse(domain.canPanLeft(domain))
+        assertFalse(domain.canPanRight(domain))
+        val zoom = domain.zoom(2.0,0.5,domain)
+        assertTrue(zoom.canZoomOut(domain))
+        assertTrue(zoom.canPanLeft(domain))
+        assertTrue(zoom.canPanRight(domain))
+        assertEquals(domain,zoom.zoom(0.5,0.5,domain))
+        val maximum = domain.zoom(1000.0,0.5,domain)
+        assertFalse(maximum.canZoomIn(domain))
+        assertTrue(maximum.canZoomOut(domain))
+    }
+
+    @Test fun cursorButtonsStepAcrossRealVisibleNumericFrames() {
+        val chart = MeasurementChart.from(listOf(sample(5000,3.0),sample(4000,2.0),sample(2000,null),sample(1000,1.0)))!!
+        assertEquals(1000L,chart.cursorStep(null,1)!!.timestamp)
+        assertEquals(4000L,chart.cursorStep(1000,1)!!.timestamp)
+        assertEquals(5000L,chart.cursorStep(4000,1)!!.timestamp)
+        assertEquals(5000L,chart.cursorStep(5000,1)!!.timestamp)
+        assertEquals(4000L,chart.cursorStep(5000,-1)!!.timestamp)
+        val window = chart.windowed(ChartWindow(1500,4500))
+        assertEquals(4000L,window.cursorStep(1000,1)!!.timestamp)
+        assertNull(chart.windowed(ChartWindow(1500,3000)).cursorStep(null,1))
+    }
+
     @Test fun visibleWindowKeepsRealTimestampsAndGaps() {
         val full = MeasurementChart.from(listOf(sample(10000, 9.0), sample(4000, 4.0),
             sample(2000, null), sample(1000, 1.0)))!!

@@ -113,13 +113,8 @@ fun AppSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text("Tryb aplikacji", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Tryb zaawansowany", fontWeight = FontWeight.Medium)
-                            Text("Alarmy, rejestrator, interaktywny wykres i diagnostyka USB.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = preferences.advancedMode, onCheckedChange = { onChange(preferences.copy(advancedMode = it)) })
-                    }
+                    Text(if (preferences.advancedMode) "Zaawansowany — przełącznik jest u góry ekranu głównego." else
+                        "Podstawowy — przełącznik trybu zaawansowanego jest u góry ekranu głównego.",style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     if (preferences.advancedMode) {
                         Text("Częstotliwość odpytywania • BETA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

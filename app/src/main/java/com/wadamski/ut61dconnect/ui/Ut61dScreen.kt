@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,7 +115,8 @@ private const val ACTION_USB_PERMISSION = "com.wadamski.ut61dconnect.USB_PERMISS
 fun Ut61dScreen(
     viewModel: Ut61dViewModel,
     advancedMode: Boolean = false,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onAdvancedModeChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -449,6 +451,10 @@ fun Ut61dScreen(
                 )
             }
             Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tryb zaawansowany",modifier = Modifier.weight(1f),fontWeight = FontWeight.Medium)
+                    Switch(checked = advancedMode,onCheckedChange = onAdvancedModeChange)
+                }
                 dashboardTabs()
                 Spacer(Modifier.height(6.dp))
                 if (selectedTab == 3) {

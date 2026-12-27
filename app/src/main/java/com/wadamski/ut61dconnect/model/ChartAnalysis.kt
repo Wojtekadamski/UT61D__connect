@@ -36,6 +36,11 @@ data class ChartWindow(val start: Long, val end: Long) {
         return ChartWindow(current.start + delta, current.end + delta).clamp(bounds)
     }
 
+    fun canZoomIn(bounds: ChartWindow): Boolean = clamp(bounds).duration > minOf(1000L,bounds.duration)
+    fun canZoomOut(bounds: ChartWindow): Boolean = clamp(bounds).duration < bounds.duration
+    fun canPanLeft(bounds: ChartWindow): Boolean = clamp(bounds).start > bounds.start
+    fun canPanRight(bounds: ChartWindow): Boolean = clamp(bounds).end < bounds.end
+
     fun timeAt(fraction: Double): Long = start + (duration * fraction.coerceIn(0.0, 1.0)).roundToLong()
 }
 
@@ -73,6 +78,18 @@ data class VisibleStatistics(val count: Int, val min: Double, val max: Double, v
             return if (count == 0) null else VisibleStatistics(count, min, max, mean, sqrt((m2 / count).coerceAtLeast(0.0)))
         }
     }
+}
+
+/** Choose a nearby genuine frame using buttons as an alternative to touch.
+ * Distinct timestamps avoid pretending two points at exactly the same timestamp are different times. */
+fun MeasurementChart.cursorStep(current: Long?, direction: Int): Ut61dReading? {
+    require(direction == -1 || direction == 1)
+    val points = samples.filter { it.value?.isFinite() == true }.sortedBy { it.timestamp }.distinctBy { it.timestamp }
+    if (points.isEmpty()) return null
+    if (current == null) return if (direction > 0) points.first() else points.last()
+    val exact = points.indexOfFirst { it.timestamp == current }
+    if (exact < 0) return points.minByOrNull { abs(it.timestamp-current) }
+    return points[(exact+direction).coerceIn(0,points.lastIndex)]
 }
 
 /** Snap to a genuine numeric frame; no interpolation between data points. */
