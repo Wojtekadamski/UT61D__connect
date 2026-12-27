@@ -60,6 +60,15 @@ class ChartAnalysisTest {
         assertEquals(5000L, empty.startTime)
     }
 
+    @Test fun cursorHitChoosesVisibleLineAndKeepsSelectionOnTie() {
+        assertTrue(pickCursorA(104f,100f,300f,false,24f))
+        assertFalse(pickCursorA(290f,100f,300f,true,24f))
+        assertTrue(pickCursorA(200f,100f,300f,true,24f))
+        assertFalse(pickCursorA(90f,100f,100f,false,24f))
+        assertTrue(pickCursorA(90f,100f,null,false,24f))
+        assertFalse(pickCursorA(90f,null,null,false,24f))
+    }
+
     @Test fun cursorSnapsToAvailableNumericFrame() {
         val chart = MeasurementChart.from(listOf(sample(5000, 3.0), sample(2000, null), sample(1000, 1.0)))!!
         assertEquals(1000L, chart.nearestNumeric(2000)!!.timestamp)

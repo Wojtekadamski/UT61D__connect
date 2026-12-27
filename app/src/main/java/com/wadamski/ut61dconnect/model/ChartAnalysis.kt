@@ -119,3 +119,16 @@ fun MeasurementChart.movingAverage(window: Int = 10): List<Double?> {
         }
     }
 }
+
+/** Select the nearest visible cursor line within the touch target, or keep the active cursor.
+ * Equal distances (including overlapped cursors) preserve the user’s selection. */
+fun pickCursorA(x: Float, a: Float?, b: Float?, activeA: Boolean, radius: Float): Boolean {
+    val da = a?.let { abs(x-it) } ?: Float.POSITIVE_INFINITY
+    val db = b?.let { abs(x-it) } ?: Float.POSITIVE_INFINITY
+    return when {
+        minOf(da,db) > radius -> activeA
+        da < db -> true
+        db < da -> false
+        else -> activeA
+    }
+}

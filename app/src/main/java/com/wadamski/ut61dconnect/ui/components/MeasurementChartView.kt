@@ -2,7 +2,8 @@ package com.wadamski.ut61dconnect.ui.components
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -53,6 +55,7 @@ import com.wadamski.ut61dconnect.model.fullWindow
 import com.wadamski.ut61dconnect.model.windowed
 import com.wadamski.ut61dconnect.model.nearestNumeric
 import com.wadamski.ut61dconnect.model.cursorStep
+import com.wadamski.ut61dconnect.model.pickCursorA
 import com.wadamski.ut61dconnect.model.movingAverage
 import com.wadamski.ut61dconnect.model.needsScrollableChart
 import com.wadamski.ut61dconnect.model.Ut61dReading
@@ -114,10 +117,11 @@ fun MeasurementChartView(
         val next = current.zoom(zoom, anchor, bounds).pan(pan, bounds)
         if (next != current) { inspect(); manualWindow = next }
     }
-    fun chooseCursor(fraction: Double) {
+    fun chooseCursor(targetA: Boolean, fraction: Double) {
         if (!cursorMode || window == null || chart == null) return
         val sample = chart.nearestNumeric(window.timeAt(fraction)) ?: return
-        if (chooseA) cursorA = sample.timestamp else cursorB = sample.timestamp
+        chooseA = targetA
+        if (targetA) cursorA = sample.timestamp else cursorB = sample.timestamp
     }
     fun stepCursor(direction: Int) {
         val sample = chart?.cursorStep(if (chooseA) cursorA else cursorB,direction) ?: return
@@ -238,7 +242,7 @@ fun MeasurementChartView(
                             fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
                     } else if (advancedMode) Text("Brak wartości liczbowych w wybranym oknie.", fontSize = 11.sp)
                     if (advancedMode && cursorMode) {
-                        Text("Wybierz A lub B, dotknij wykresu albo użyj strzałek. Analiza nie zatrzymuje odczytu USB.",
+                        Text("Chwyć linię A lub B i przeciągnij. Dotknij innego miejsca, aby ustawić wybrany kursor. Strzałki przesuwają o jedną próbkę.",
                             style = MaterialTheme.typography.bodySmall, color = colorScheme.primary)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -268,12 +272,12 @@ fun MeasurementChartView(
                     ChartCanvas(chart, if (scrollable) Modifier.fillMaxWidth().height(200.dp)
                         else Modifier.fillMaxWidth().weight(1f),
                         interactive = advancedMode, cursorMode = cursorMode, cursorA = cursorA, cursorB = cursorB,
-                        averageLine = averageLine, markers = markers, onTransform = ::transform, onTap = ::chooseCursor)
+                        averageLine = averageLine, markers = markers, activeA = chooseA, onTransform = ::transform, onCursorMove = ::chooseCursor)
                     Text(
                         when {
-                            archived && advancedMode -> if (cursorMode) "Czas HH:mm:ss • dotknij aby przesunąć wybrany kursor" else "Czas HH:mm:ss • przesuń lub uszczypnij wykres"
+                            archived && advancedMode -> if (cursorMode) "Czas HH:mm:ss • dotknij lub przeciągnij A/B" else "Czas HH:mm:ss • przesuń lub uszczypnij wykres"
                             archived -> "Czas HH:mm:ss • zapisane ramki"
-                            advancedMode -> if (cursorMode) "Czas HH:mm:ss • dotknij aby przesunąć wybrany kursor" else "Czas HH:mm:ss • maks. $effectiveMaxSamples ramek • przesuń lub uszczypnij wykres"
+                            advancedMode -> if (cursorMode) "Czas HH:mm:ss • dotknij lub przeciągnij A/B" else "Czas HH:mm:ss • maks. $effectiveMaxSamples ramek • przesuń lub uszczypnij wykres"
                             else -> "Czas HH:mm:ss • ostatnie maks. $effectiveMaxSamples ramek"
                         },
                         color = colorScheme.onSurfaceVariant,
@@ -327,7 +331,8 @@ private fun ChartNavigation(
 private fun ChartCanvas(
     chart: MeasurementChart, modifier: Modifier = Modifier,
     interactive: Boolean, cursorMode: Boolean, cursorA: Long?, cursorB: Long?, averageLine: Boolean,
-    markers: List<SessionMarker>, onTransform: (Double, Double, Double) -> Unit, onTap: (Double) -> Unit
+    markers: List<SessionMarker>, activeA: Boolean, onTransform: (Double, Double, Double) -> Unit,
+    onCursorMove: (Boolean, Double) -> Unit
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -349,19 +354,61 @@ private fun ChartCanvas(
     }
     val currentLabels by rememberUpdatedState(yLabels)
     val currentTransform by rememberUpdatedState(onTransform)
-    val currentTap by rememberUpdatedState(onTap)
+    val currentMove by rememberUpdatedState(onCursorMove)
+    val currentChart by rememberUpdatedState(chart)
+    val currentA by rememberUpdatedState(cursorA)
+    val currentB by rememberUpdatedState(cursorB)
+    val currentActiveA by rememberUpdatedState(activeA)
     val averages = remember(chart, averageLine) { if (averageLine) chart.movingAverage() else emptyList() }
     val averageColor = MaterialTheme.colorScheme.tertiary
-    val cursorColor = MaterialTheme.colorScheme.secondary
-    // Mutually exclusive gesture handlers: transform detection must not eat cursor taps.
+    val colorA = MaterialTheme.colorScheme.secondary
+    val colorB = MaterialTheme.colorScheme.tertiary
+    val onColorA = MaterialTheme.colorScheme.onSecondary
+    val onColorB = MaterialTheme.colorScheme.onTertiary
+    // Cursor mode owns a single-finger gesture from down through up. Read before
+    // the surrounding vertical scroll container can claim a drag on the plot.
     val pointerModifier = when {
         !interactive -> Modifier
         cursorMode -> Modifier.pointerInput(cursorMode) {
-            detectTapGestures { point ->
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx() }
                 val left = (currentLabels.maxOf { paint.measureText(it) } + 8.dp.toPx()).coerceAtMost(size.width * 0.4f)
                 val right = size.width - 6.dp.toPx()
-                if (right > left) currentTap(((point.x-left)/(right-left)).coerceIn(0f,1f).toDouble())
+                val width = right - left
+                if (width <= 0f) return@awaitEachGesture
+                // Freeze the selected cursor for this gesture, even if its line
+                // crosses the other cursor while moving.
+                val displayed = currentChart
+                fun lineX(time: Long?): Float? = time?.takeIf { it in displayed.startTime..displayed.endTime }
+                    ?.let { left + displayed.xFraction(it) * width }
+                val ax = lineX(currentA)
+                val bx = lineX(currentB)
+                fun onHandle(x: Float?, y: Float): Boolean = x?.let {
+                    val handleX = it.coerceIn(12.dp.toPx(), (size.width-12.dp.toPx()).coerceAtLeast(12.dp.toPx()))
+                    (down.position - Offset(handleX, y)).getDistance() <= 11.dp.toPx()
+                } == true
+                val handleA = onHandle(ax, 22.dp.toPx())
+                val handleB = onHandle(bx, 44.dp.toPx())
+                val targetA = when {
+                    handleA -> true
+                    handleB -> false
+                    else -> pickCursorA(down.position.x, ax, bx, currentActiveA, 24.dp.toPx())
+                }
+                fun place(x: Float) = currentMove(targetA, ((x-left)/width).coerceIn(0f,1f).toDouble())
+                down.consume()
+                if (handleA || handleB) {
+                    // A tap on a label selects it without changing its sample.
+                    val selectedTime = if (targetA) currentA else currentB
+                    selectedTime?.let { currentMove(targetA, displayed.xFraction(it).toDouble()) }
+                } else place(down.position.x)
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.position != change.previousPosition) place(change.position.x)
+                    change.consume()
+                    if (!change.pressed) break
+                } while (true)
             }
         }
         else -> Modifier.pointerInput(cursorMode) {
@@ -466,25 +513,32 @@ private fun ChartCanvas(
                 native.drawText("◆", x, top + (12 + index % 3 * 10).dp.toPx(), labelPaint)
             }
         }
+        lastValid?.let { point ->
+            drawCircle(surface, radius = 5.dp.toPx(), center = point)
+            drawCircle(lineColor, radius = 3.5.dp.toPx(), center = point)
+        }
         if (cursorMode) {
-            listOf("A" to cursorA, "B" to cursorB).forEach { (label, time) ->
+            // Draw the active cursor last so its handle remains visible if they overlap.
+            listOf("A" to cursorA, "B" to cursorB).sortedBy { (label, _) -> (label == "A") == activeA }.forEach { (label, time) ->
                 if (time != null && time in chart.startTime..chart.endTime) {
                     val sample = chart.samples.firstOrNull { it.timestamp == time && it.value?.isFinite() == true }
                     if (sample?.value != null) {
                         val x = left + chart.xFraction(time) * width
                         val y = bottom - chart.yFraction(sample.value) * height
-                        drawLine(cursorColor, Offset(x, top), Offset(x, bottom), 1.5.dp.toPx())
-                        drawCircle(cursorColor, 5.dp.toPx(), Offset(x, y))
-                        labelPaint.color = cursorColor.toArgb()
+                        val cursorColor = if (label == "A") colorA else colorB
+                        val active = (label == "A") == activeA
+                        drawLine(cursorColor, Offset(x, top), Offset(x, bottom), (if (active) 2.5.dp else 1.5.dp).toPx())
+                        drawCircle(surface, 8.dp.toPx(), Offset(x, y))
+                        drawCircle(cursorColor, (if (active) 6.dp else 5.dp).toPx(), Offset(x, y))
+                        val handleX = x.coerceIn(12.dp.toPx(), (size.width-12.dp.toPx()).coerceAtLeast(12.dp.toPx()))
+                        val handleY = top + (if (label == "A") 12.dp else 34.dp).toPx()
+                        drawCircle(cursorColor, 11.dp.toPx(), Offset(handleX, handleY))
+                        labelPaint.color = (if (label == "A") onColorA else onColorB).toArgb()
                         labelPaint.textAlign = Paint.Align.CENTER
-                        native.drawText(label, x, top + 14.dp.toPx(), labelPaint)
+                        native.drawText(label, handleX, handleY - (labelPaint.ascent() + labelPaint.descent()) / 2, labelPaint)
                     }
                 }
             }
-        }
-        lastValid?.let { point ->
-            drawCircle(surface, radius = 5.dp.toPx(), center = point)
-            drawCircle(lineColor, radius = 3.5.dp.toPx(), center = point)
         }
     }
 }
